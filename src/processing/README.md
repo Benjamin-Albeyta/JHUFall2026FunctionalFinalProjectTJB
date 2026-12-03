@@ -76,6 +76,33 @@ val cell : int -> int -> Cell.t = <fun>
 - : Cell.t = Cell.StringCell (Some "Charlie")
 ```
 
+To look up many cells by position, `Table.table_to_pos_map` puts every cell in a `Map` keyed by `(row, column)`:
+
+```ocaml
+# let m = Table.table_to_pos_map t;;
+val m : Cell.t Table.PosMap.t = <abstr>
+
+# Table.PosMap.find (0, 1) m;;
+- : Cell.t = Cell.IntCell (Some 20)
+# Table.PosMap.find (1, 1) m;;
+- : Cell.t = Cell.IntCell None
+# Table.PosMap.find_opt (5, 0) m;;
+- : Cell.t option = None
+# Table.PosMap.cardinal m;;
+- : int = 9
+```
+
+Missing cells are in the map too, as `None` cells, so `cardinal` is always rows × columns. `find_opt` returns `None` only for a position outside the table.
+
+`Table.missing_cells` lists the `(row, column)` of every missing cell, in order:
+
+```ocaml
+# Table.missing_cells m;;
+- : Table.PosMap.key list = [(1, 1)]
+```
+
+Here `(1, 1)` is Bob's age.
+
 To use a column name instead of a number:
 
 ```ocaml
@@ -134,6 +161,8 @@ val int_of_cell : Cell.t -> int option = <fun>
 | `Table.extract_table r` | get `t` out of `Ok t`, raise on `Error` (for utop) |
 | `Table.column_types t` | the declared type of each column, as text |
 | `Table.save path t` | write `t` back to a CSV, typed header included |
+| `Table.table_to_pos_map t` | every cell in a `Table.PosMap`, keyed by `(row, column)` |
+| `Table.missing_cells m` | the `(row, column)` of every missing cell in a `PosMap` |
 | `Cell.is_present c` | `false` if the cell is `None` |
 | `Cell.to_string c` | the value as text, `""` if missing |
 | `Grouping.present_mask t.rows` | the R mask for every row |

@@ -128,6 +128,25 @@ module Table = struct
     rows : Cell.t iarray iarray;
     kinds : Cell.kind iarray;
   }
+
+  (* Map keyed by (row index, column index) *)
+  module PosMap = Map.Make (struct
+    type t = int * int
+    let compare = compare
+  end)
+
+  let table_to_pos_map (t : t) =
+    Seq.fold_left
+      (fun acc (i, row) ->
+        Seq.fold_left
+          (fun acc (j, cell) -> PosMap.add (i, j) cell acc)
+          acc (Iarray.to_seqi row)) 
+    PosMap.empty (Iarray.to_seqi t.rows)
+
+  let missing_cells m = 
+    PosMap.filter (fun _ cell -> not (Cell.is_present cell)) m 
+    |> PosMap.bindings
+    |> List.map fst
   
   (* Apply a numbered step to each column, stopping at the first error *)
   let get_columns f cols=

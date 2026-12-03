@@ -44,6 +44,10 @@ module Table : sig
     rows : Cell.t iarray iarray;
     kinds : Cell.kind iarray;
   }
+  module PosMap : Map.S with type key = int * int
+  val table_to_pos_map : t -> Cell.t PosMap.t
+  val missing_cells : Cell.t PosMap.t -> PosMap.key list
+
   val get_columns :
     (int -> 'a -> ('b, string) result) -> 'a list -> ('b list, string) result
   val load : string -> (t, string) result
