@@ -1,25 +1,25 @@
-(*
+(**
   --------
   OVERVIEW
   --------
 
   Let X, Y be categorical variables taking values in finite sets XX and YY, resp.
-  A conditional probability mass function (CPMF) is a function `p: (XX, YY) -> float`
-  sending a pair values (x, y) to a real number in [0, 1], denoted p(y | x).
-  This number is interpreted as:
-  'p(y | x) is the chance of Y = y given the fact that X = x'.
-  The CPMF is generally denoted p(Y | X).
-
-  There are 2 constraints for any CPMF p(Y | X), called probability constraints
-  1. p(y | x) >= 0 for all values (x, y).
-  2. \sum_{y in YY} p(y | x) = 1 for all values x.
-
-  This module is an implementation of the CPMF map when the sets XX and YY are finite.
-  In particular, CPMF is just a dictionary from keys being values in XX
-  to PMF over YY.
+  A conditional probability mass function (CPMF) is an indexed function `p: (XX, YY) -> float`
+  such that p(. | x) is a PMF on Y, for each value of x, see [!pmf].
+  This is done by a Map.
 *)
 
-open Sig
+(**
+  This is the input module to functor Make.
+*)
+module type COMPARABLE = sig
+  type t
+  (** [t] is any type that can be compared. *)
+
+  val compare : t -> t -> int
+  (** [compare a b] is [-1] if [a] is less than [b], [1] if [a] is greater than
+      [b], and [0] otherwise. *)
+end
 
 (**
   Output signature of the functor Make(Xx)(Yy).
@@ -31,45 +31,69 @@ module type S = sig
   type y
   (** Type of the input y in Yy. *)
   type fy
-  (** [fy] is the type of any function f(y) defined on Y. *)
-  type fyx
-  (** [fyx] is the type of any function f(y | x) defined on Y and indexed by X. *)
+  (** Type of the functions on [y]. *)
 
   type t
-  (** [t] is the type of non-negative functions f(y | x) defined on Y and indexed by X. *)
+  (** [t] is the type of any function f(y | x)
+  defined on Y and indexed by X.*)
 
   val zero : t
-  (** Is the zero function on Y for all x. That is, zero(y | x) = 0 for all y, x *)
+  (** Is the zero function on Y for all x. That is, zero(y|x) = 0 for all y, x *)
 
-  val update : (float -> float) -> x -> y -> fyx -> fyx
+  val zero_on_y : fy
+  (** Is the zero function on Y *)
+
+  val equalx : fy -> fy -> bool
+  (** [equalx f g] return [true] if [f] is the same as [g] and [false] otherwise *)
+
+  val evalx : x -> t -> fy
+  (** [evalx xx f] returns the function [f(.|xx)] defined on [y] in the bindings [f].
+      If not found then return the [zero] function on [y].
+  *)
+
+  val bindings : t -> (x * ((y * float) list)) list
+  (** Return the list of all bindings of the given map.
+    The returned list is sorted in increasing order of keys with respect to the ordering Ord.compare,
+    where Ord is the argument given to Make *)
+
+  val update : x -> y -> (float -> float) -> t -> t
   (**
     [update g x y f] returns a new map [f'] which is similar to [f], but
-    the value [z = f(y | x)] is replaced by [g(z)].
+    the value [z = f(y|x)] is replaced by [g(z)].
   *)
 
-  val trim : fyx -> t
+  val assign : x -> y -> float -> t -> t
   (**
-    [trim f] returns new function [f'] with all negative outputs replaced by zero.
-    That is, f'(. | x) is the trimmed version of f(. | x), for all x.
+    [assign x y z f] returns a new map [f'] which is similar to [f], but
+    the value [f'(y|x) = z].
   *)
 
-  val eval : x -> y -> t -> float
-  (** [eval x y f] is the value of f(y | x). *)
+  val evalxy : x -> y -> t -> float
+  (** [evalxy x y f] is the value of f(y | x). *)
 
   val normalize : t -> t
   (**
     [normalize f] returns the normalized function [f'] of a non-negative function [f].
-    That is, for all x, f'(. | x) is the normalized pmf of f(. | x).
+    That is, for all x, f'(.|x) is the normalized pmf of f(.|x).
   *)
 
-  val support : x -> t -> y list
-  (** [support f] returns the support of a non-negative function f(. | x).
-  The support of f(. | x) is defined as the set of values of Y for which f(y | x) > 0. *)
-
-  val csample : int -> x -> t -> y list
   (**
-    [sample n x f] returns a list of [n] elements sampled from the pmf f(. | x).
-    By definition, this list only contain values in the support of f(. | x).
+    val cdf : t -> t
+    [cdf f] return the cumulative distribution function F(.|x)
+    of the CPMF f(.|x), for each value x.
+  *)
+
+  val fit : (x * y) list -> t
+  (**
+    [fit xylist] returns the cpmf [f] such that [f(y|x)] is the empirical probability
+    of finding [y] in all elements of [xylist] with [x].
+  *)
+
+  val sample : x -> int -> t -> y list
+  (** If [n] is positive and [normalize f(x)] is non [zero],
+      [sample x n f] returns a list of [n] independence elements sampled from
+      the CPMF f(.|x), where every sampled value belongs to the support of f(.|x).
+      Otherwise return [[]].
   *)
 end
 

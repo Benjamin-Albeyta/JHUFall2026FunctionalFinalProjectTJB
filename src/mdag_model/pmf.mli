@@ -1,76 +1,165 @@
-(**
-  --------
-  OVERVIEW
-  --------
+(** Probability mass functions over finite categorical spaces.
 
-  Let X be categorical variables taking values in finite sets XX.
-  A probability mass function (PMF) is a function `p: XX -> float`
-  sending a value x to a real positive number in [0, 1], denoted p(x).
-  This number is interpreted as: 'p(x) is the chance of X = x'.
-  The PMF is generally denoted p(X), called a pmf over XX.
+    {2 Overview}
 
-  There are 2 constraints for any PMF p(X), called probability constraints
-  1. (Non-negative) p(x) >= 0 for all values x.
-  2. (Normalized) \sum_{x in XX} p(x) = 1.
+    Let [X] be a categorical random variable taking values in a finite set
+    \(\mathcal{X}\). A probability mass function (PMF) is a function
 
-  This module is an implementation of the PMF map when the sets XX is finite.
+    {[
+      p : \mathcal{X} -> [0, 1]
+    ]}
 
-  Input module [X] is a COMPARABLE, like Int, Str, etc, associated with the input X.
-  Output module [S] is a set of operations applying on any non-negative function over X.
-  The type [S.t] of the output module is the type of a non-negative function over X.
-  Implementation is done with [Map](https://ocaml.org/manual/5.5/api/Map.html).
+    satisfying the following probability constraints:
 
-  -------------
-  KEY FUNCTIONS
-  -------------
+    - **Non-negativity:** [p(x) >= 0] for every [x] in [\mathcal{X}].
+    - **Normalization:** [sum_x p(x) = 1].
 
-  - [normalize f] returns the normalized function [f'] of a non-negative function [f].
-  - [sample n f] returns a list of [n] elements sampled from the pmf [f].
+    The value [p(x)] represents the probability that [X = x].
+  This module provides an implementation of functions over finite
+    categorical spaces, together with operations for constructing,
+    manipulating, and sampling from PMFs.
+
+    The implementation uses [Map] from the OCaml standard library.
+
+    The input module [Xx] specifies the type of the categorical variable
+    and its ordering. The output module provides operations on functions
+    over that type, represented internally as finite maps.
+
+    Note that the underlying map type can represent arbitrary
+    real-valued functions, not only PMFs.
+
+    {2 Key functions}
+
+    - [normalize f] normalizes a non-negative function so that its values
+      sum to one.
+    - [count xlist] counts the occurrences of each value in a list.
+    - [fit xlist] constructs the empirical PMF associated with a list
+      of observations.
+    - [sample n f] generates [n] independent samples from a PMF.
 *)
-open Sig
 
-(**
-  Output signature of the functor Make(Xx).
-*)
+(** Input signature for the [Make] functor as required by [Map.Make]. *)
+module type COMPARABLE = sig
+  type t
+  (** [t] is any type that can be compared. *)
+
+  val compare : t -> t -> int
+  (** [compare a b] is [-1] if [a] is less than [b],
+      [1] if [a] is greater than [b], and [0] otherwise. *)
+end
+
+(** Output signature of the [Make] functor. *)
 module type S = sig
 
   type x
-  (** Type of the input x in Xx. *)
+  (** Type of the values in the categorical space [\mathcal{X}]. *)
 
   type t
-  (** [t] is the type of any function f(x) defined on X. *)
+  (** Type of real-valued functions over [x], represented as finite maps.
+      Values [f(x)] for [x] outside the map's support are zero, and these
+      binding are not stored.
+  *)
 
   val zero : t
-  (** [zero] is a zero function mapping all keys to zero number. *)
-
-  val update : (float -> float) -> x -> t -> t
-  (**
-    [update g x f] returns a new map [f'] which is similar to [f], but
-    the value [y] mapped to [x] is replaced by [g(y)].
-  *)
+  (** The zero function, mapping every value to [0.0]. *)
 
   val trim : t -> t
-  (** [trim f] returns new function [f'] on X with all negative outputs replaced by zero. *)
-
-  val eval : x -> t -> float
-  (** [eval x f] is the output of f(x), with f is a map and x is an input. *)
-
-  val normalize : t -> t
-  (**
-    [normalize f] returns the normalized function [f'] of a non-negative function [f].
+  (** [trim f] returns a function [f'] with all the bindings in [f]
+      at [x] where [f(x) > 0.0].
   *)
 
-  val support : t -> x list
-  (** [support f] returns the support of a non-negative function [f].
-  The support of [f] is defined as the set of values of X for which f(x) > 0. *)
+  val equal : t -> t -> bool
+  (** [equal f g] return [true] if [f] and [g] have the same support,
+      and [f(x) = g(x)] for every [x] in the support. *)
+
+  val eval : x -> t -> float
+  (** [eval x f] returns [f(x)] if [x] is in the support of [f],
+      and returns [0.0] if [x] is outside the support of [f].
+  *)
+
+  val bindings : t -> (x * float) list
+  (**
+    [bindings f] returns the bindings of [f] as a list of elements [(x, f(x))].
+    Only [x] in the support of [f] are in the list.
+    The returned list is sorted in increasing order of keys [x]
+    with respect to the ordering [Xx.compare],
+    where [Xx] is the argument given to [Make]. 
+  *)
+
+  val update : x -> (float -> float) -> t -> t
+  (** [update x g f] returns a function [f'] that agrees with [f]
+      everywhere except possibly at [x], where [f'(x) = g (f(x))].
+      If [f'(x) = 0.0], then the binding [(x, f'(x))] is not stored.
+  *)
+
+  val assign : x -> float -> t -> t
+  (** [assign x y f] returns a function [f'] that agrees with [f]
+      everywhere except at [x], where [f'(x) = y].
+      If [f'(x) = 0.0], then the binding [(x, f'(x))] is not stored.
+  *)
+
+  val normalize : t -> t
+  (** [normalize f] returns a new function [g].
+      - If [f] is the zero function then so is [g].
+      - If [f] is non-negative and not the zero function
+      then [g] is the normalized function defined by [g(x) = f(x) / sum_y f(y)].
+        If [g(x) = 0.0] for any [x], then the binding [(x, g(x))] is not stored.
+      - Otherwise [f] has some negative bindings, then [g = f |> trim |> normalize].
+  *)
+
+  val count : x list -> t
+  (**
+      - If [xlist] is empty, [count xlist] returns [zero].
+      - If [xlist] is non-empty, [count xlist] returns the count function [f],
+      i.e., a non-negative function [f] such that [f(x)] is the number of
+      occurrences of [x] in [xlist].
+      
+      Values [x] not appearing in [xlist] have count zero [f(x) = 0.0],
+      and then the binding [(x, f(x))] is not stored.
+  *)
+
+  val fit : x list -> t
+  (** [fit xlist] returns the empirical PMF [f] associated with [xlist].
+      [f] is exactly [xlist |> count |> normalize].
+
+      Values [x] not appearing in [xlist] have [f(x) = 0.0],
+      and then the binding [(x, f(x))] is not stored.
+  *)
+
+  val cdf : t -> t
+  (** [cdf f] returns the cumulative distribution function (CDF) associated
+      with the PMF [f].
+
+      The CDF [F] at [x0] is the total probablility of all values less than or equal to [x0],
+      according to the ordering [Xx.compare], where [Xx] is the argument given to [Make],
+      {[
+        F(x) = \sum_{x <= x0} f(x)
+      ]}
+
+      For example, suppose [f] is given by:
+      {[
+        f(a) = 0.2 ; f(b) = 0.1 ; f(c) = 0.4 ; f(d) = 0.3
+      ]}
+      Then [cdf f] is given by:
+      {[
+        F(a) = 0.2 ; F(b) = 0.3 ; F(c) = 0.7 ; F(d) = 1.0
+      ]}
+  *)
 
   val sample : int -> t -> x list
-  (**
-    [sample n f] returns a list of [n] elements sampled from the pmf [f].
-    By definition, this list only contain values in the support of f.
+  (** If [n] is positive and [normalize f] is not [zero],
+      [sample n f] returns a list of [n] independence elements sampled from the PMF [f],
+      where every sampled value belongs to the support of [f].
+      Otherwise return [[]].
   *)
 end
 
 module type MAKE = functor (Xx : COMPARABLE) -> S with type x = Xx.t
 
+(** [Make(Xx)] constructs a module implementing functions and PMF
+    operations over the categorical space [Xx.t].
+
+    The ordering specified by [Xx.compare] determines the ordering
+    used by [bindings], [cdf], and the underlying map representation.
+*)
 module Make : MAKE
