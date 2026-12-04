@@ -25,7 +25,8 @@ module Cell : sig
   val is_missing : string -> bool
   val is_present : t -> bool
   val kind_to_string : kind -> string
-  val parse_header : string -> (string * kind, string) result
+  val kind_of_value : string -> kind
+  val infer_kind : string -> string list -> (kind, string) result
   val parse_as : kind -> string -> string list -> (t iarray, string) result
   val to_string : t -> string
 end

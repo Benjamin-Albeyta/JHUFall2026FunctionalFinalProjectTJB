@@ -46,20 +46,20 @@ module Cell = struct
   let kind_to_string = function
   | Int -> "int" | Float -> "float" | Bool -> "bool" | String -> "string"
   
-  (* "age:int" -> Ok ("age", Int) *)
-  let parse_header h = 
-    match String.split_on_char ':' h with
-    | [name; ty] -> 
-      let name = String.trim name in
-      begin
-        match String.lowercase_ascii (String.trim ty) with
-        | "int" -> Ok (name, Int)
-        | "float" -> Ok (name, Float)
-        | "bool" -> Ok (name, Bool)
-        | "string" -> Ok (name, String)
-        | other -> Error (Printf.sprintf "unknown type %S (use int, float, bool or string)" other)
-      end
-    | _ -> Error (Printf.sprintf "header %S: expected name:type, e.g. age:int" h)
+  (* "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
+  let kind_of_value s = 
+    if Option.is_some (int_of_string_opt s) then Int
+    else if Option.is_some (float_of_string_opt s) then Float
+    else if Option.is_some (bool_of_string_opt s) then Bool
+    else String
+
+  (* Infer a column's kind from its first non-missing value *)
+  let infer_kind name col =
+    match List.find_opt (fun s -> not (is_missing s)) col with
+    | None -> Error (Printf.sprintf "column %S: all values are missing" name)
+    | Some s -> Ok (kind_of_value s)
+
+
       
   (* Parse a column as a specific type *)
   let parse_as kind name col = 
@@ -175,13 +175,14 @@ module Table = struct
   (* Load table of typed headers, columns, and rows *)
   let load path = 
     (* Check if read_columns return Ok or Error *)
-    let* (raw_headers, cols) = Csv.read_columns path in
-    (* Every header must be name:type, e.g. "age:int" -> ("age", Int), this is single header row *)
-    let* declared = get_columns (fun _ header -> Cell.parse_header header) raw_headers in
-    let names, kinds = List.split declared in
-    (* Parse each column as the declared type *)
-    let* typed_cols = get_columns (fun _ ((name, kind), col) -> Cell.parse_as kind name col)
-      (List.combine declared cols) in
+    let* (names, cols) = Csv.read_columns path in
+    (* Infer each column's type from its first non-missing value *)
+    let* kinds = get_columns (fun i col -> Cell.infer_kind (List.nth names i) col) cols in
+    (* Parse each column as the inferred type *)
+    let* typed_cols = 
+      get_columns (fun _ (kind, (name, col)) -> Cell.parse_as kind name col)
+      (List.combine kinds (List.combine names cols)) in
+    (* Convert typed columns to immutable array and rows *)
     let columns = Iarray.of_list typed_cols in
     ResultM.return {headers = Iarray.of_list names; kinds = Iarray.of_list kinds; 
                     columns; rows = rows_of_columns columns}
@@ -189,12 +190,9 @@ module Table = struct
   (* Convert table to CSV string *)
   let to_csv (t : t) = 
     (* Create a header line with column names and types *)
-    let header_line = 
+    let header_line =
       String.concat ","
-       (Iarray.to_list 
-          (Iarray.map2 (fun h k -> h ^ ":" ^ Cell.kind_to_string k) 
-          t.headers (* Headers names, string iarray *)
-          t.kinds)) (* Column Types, kind is in the form of Cell.kind such as Int, Float, String, String, Cell.kind iarray *)
+        (Iarray.to_list t.headers) 
         in
     (* Create a list of row lines *)
     let row_lines = 
@@ -266,11 +264,3 @@ module Grouping = struct
     let* table = Table.load path in
     ResultM.return (mapping_of_table table)
 end
-
-
-
-
-  
-  
-
-

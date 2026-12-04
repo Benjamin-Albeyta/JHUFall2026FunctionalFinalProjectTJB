@@ -1,4 +1,4 @@
-name:string,age:int,score:int
+name,age,score
 Alice,20,85
 Bob,NA,92
 Charlie,21,78

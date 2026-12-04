@@ -4,10 +4,10 @@ Reads a CSV file into a typed table and tells you which cells are missing. In th
 
 ## 1. CSV format
 
-Every header is `name:type`. The type is `int`, `float`, `bool` or `string`.
+The first line holds the column names. Each column's type is inferred from its first non-missing value: `int` if it parses as an int, else `float`, else `bool` (`true`/`false`), else `string`. Every value in the column must then parse as that type, and every column needs at least one value.
 
 ```csv
-name:string,age:int,score:int
+name,age,score
 Alice,20,85
 Bob,NA,92
 Charlie,21,78
@@ -34,7 +34,7 @@ match Processing.Table.load "data.csv" with
 | Ok t -> (* use t *) ()
 ```
 
-`Table.load` returns `Error msg` instead of raising, for example when a header has no type or a value doesn't match its type.
+`Table.load` returns `Error msg` instead of raising, for example when a column has no values at all, or a later value doesn't match the type inferred from the first one (a column starting `1` and later holding `2.5` is an error).
 
 The outputs below are exact `utop` output on the `data.csv` above, started from the `Project` folder. With `#use`, leave out the `Processing.` prefix.
 
@@ -58,7 +58,7 @@ The outputs below are exact `utop` output on the `data.csv` above, started from 
     Cell.IntCell (Some 78)|]|]
 ```
 
-`t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the declared types.
+`t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the inferred types.
 
 ## 4. Read a cell (X)
 
@@ -159,8 +159,8 @@ val int_of_cell : Cell.t -> int option = <fun>
 | --- | --- |
 | `Table.load path` | read and type a CSV: `Ok t` or `Error msg` |
 | `Table.extract_table r` | get `t` out of `Ok t`, raise on `Error` (for utop) |
-| `Table.column_types t` | the declared type of each column, as text |
-| `Table.save path t` | write `t` back to a CSV, typed header included |
+| `Table.column_types t` | the inferred type of each column, as text |
+| `Table.save path t` | write `t` back to a CSV, column names only in the header |
 | `Table.table_to_pos_map t` | every cell in a `Table.PosMap`, keyed by `(row, column)` |
 | `Table.missing_cells m` | the `(row, column)` of every missing cell in a `PosMap` |
 | `Cell.is_present c` | `false` if the cell is `None` |
