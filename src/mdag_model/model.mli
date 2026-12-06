@@ -1,45 +1,80 @@
-open Sig
-open Cpmf
-open Dag
+(** {2 Example of data} *)
 
-(**
-  The statistical model relative to an m-DAG, with DAG factorization.
-*)
-module type DF = sig
+type datum =
+  | IntCell of int
+  | StringCell of string
+  | BoolCell of bool
+  | FloatCell of float
+
+module type DATUM = sig
+  type t = datum
+  val to_string : t -> string
+  val compare : t -> t -> int
+  val hash : t -> int
+  val equal : t -> t -> bool
+end
+
+module type INDICATOR = sig
+  type t
+  val compare : t -> t -> int
+  val hash : t -> int
+  val equal : t -> t -> bool
+end
+
+(** {2 Definition of `Model`} *)
+
+module type GRAPHICAL_MODEL = sig
+
+  module V : Graph.Sig.VERTEX
+
+  type datum
+  type data = datum list
+  type graph
+  type vertex
+  type t
+  type state_dict
+
+  val get_state_dict : graph -> state_dict
+
+  val get_random_dgp : state_dict -> graph -> t
+
+  (* val sample : int -> t -> data list *)
+
+end
+
+module type DAG_MAKE = functor
+  (Datum : DATUM) (Dag : Graph.Sig.I) -> GRAPHICAL_MODEL
+  with type datum = Datum.t
+  and type graph = Dag.t
+
+module DagMake : DAG_MAKE 
+
+(* module type MODEL = sig
 
   type x
   (** Type of the X(1) variable represented by vertex *)
   type r
   (** Type of the R variable represented by vertex *)
-  type v
+  type vertex
   (** Variant type of variable represented by vertex *)
-  type g
+  type graph
   (** Type of the m-DAG graph *)
-  type datum = { x1 : x ; x2 : x ; x3 : x 
-               ; r1 : r ; r2 : r ; r3 : r }
+  type datum
   (** A row of data *)
   type data = datum list
   (** A table of data *)
 
   type t
-  (** Type of a [dag_model] is just a map from vertex to cpmf *)
+  (** Type of a [dag_model] is just a map from [vertex] to [prob] *)
 
-  type cpmf
-  (** Type of the cpmf *)
-  val dag_factor : v -> g -> cpmf
-  (**
-    [dag_factor v g] returns the cpmf p(v | parents of v in g).
-    Example: graph G is A -> B -> C <- A.
-    [dag_factor C G] gives the cpmf representing p(C | A, B).
-    [dag_factor B G] gives the cpmf representing p(B | A).
-    [dag_factor A G] gives the cpmf representing p(A).
-    They are cpmf of different types !
-    Don't know how to resolve yet, assume they are of the same type for now
-  *)
+  type prob
+  (** Type of the probability distribution p(X | Y) *)
 
-  val model : g -> t
+  val init_parameterization : graph -> t
   (**
-    [model gg] returns the map: vertex to dag_factor, represented by the dag [gg].
+    [init_parameterization gg] returns the parameterization map.
+    In a DAG model, this is the map from [vertex] to [prob]
+    representing the distribution [p(v | parents of v in g)].
     The values of the dag_factor are initialized randomly.
     Example:
       A is mapped to p(A),
@@ -49,15 +84,15 @@ module type DF = sig
     p(A=a, B=b, C=c).
   *)
 
-  val fit : data -> g -> t
+  val fit : data -> graph -> t
   (** [fit dd gg] returns the MLE estimate [p] of the model associated with the graph [gg] *)
 
   val sample : int -> t -> data
   (** [sample n p] returns a data [d] of length [n] by sampling from the given model [p]. *)
 
-  val csample : v list -> int -> t -> data
-  (** [csample vv n p] returns a data [d] of length [n] by sampling from the given model [p],
-  conditioning on the given values [vv]. *)
+  val impute : int -> data -> t -> data
+  (** [sample n p] returns a data [d] of length [n] by sampling from the given model [p]. *)
+
 end
 
 (**
@@ -146,4 +181,4 @@ end
 *)
 module type MAKEPM = functor (Xx : COMPARABLE) (Rr : COMPARABLE) -> PM
 
-module MakePM : MAKEPM
+module MakePM : MAKEPM *)
