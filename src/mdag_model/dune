@@ -26,10 +26,10 @@
 ;     sig ocamlgraph)
 ;   (preprocess (pps ppx_deriving.show)))
 
-; (library
-;   (name model)
-;   (modules model)
-;   (libraries
-;     qcheck cpmf)
-;   (instrumentation (backend bisect_ppx_ng))
-;   (preprocess (pps ppx_deriving.show)))
+(library
+  (name model)
+  (modules model)
+  (libraries
+    qcheck ocamlgraph cpmf)
+  (instrumentation (backend bisect_ppx_ng))
+  (preprocess (pps ppx_deriving.show)))

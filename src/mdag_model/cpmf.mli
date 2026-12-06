@@ -36,6 +36,9 @@ module type S = sig
   type t
   (** [t] is the type of any function f(y | x)
   defined on Y and indexed by X.*)
+  
+  type dist = Cdist of t | Dist of fy
+  type dataset = Pear of ((x * y) list) | Single of (y list)
 
   val zero : t
   (** Is the zero function on Y for all x. That is, zero(y|x) = 0 for all y, x *)
@@ -77,19 +80,26 @@ module type S = sig
     That is, for all x, f'(.|x) is the normalized pmf of f(.|x).
   *)
 
+  val get_random_dist : dataset -> dist
+  (**
+    Given a list [ls] of paired values (or single value),
+    [get_random_dist ls] returns a CPMF [f] (or PMF) s.t the probability
+    [f(y|x) > 0] (or [f(y) > 0]) is randomized, for all values in [ls].
+  *)
+
   (**
     val cdf : t -> t
     [cdf f] return the cumulative distribution function F(.|x)
     of the CPMF f(.|x), for each value x.
   *)
 
-  val fit : (x * y) list -> t
+  val fit : dataset -> dist
   (**
     [fit xylist] returns the cpmf [f] such that [f(y|x)] is the empirical probability
     of finding [y] in all elements of [xylist] with [x].
   *)
 
-  val sample : x -> int -> t -> y list
+  val sample : x list -> dist -> y list
   (** If [n] is positive and [normalize f(x)] is non [zero],
       [sample x n f] returns a list of [n] independence elements sampled from
       the CPMF f(.|x), where every sampled value belongs to the support of f(.|x).
