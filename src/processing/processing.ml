@@ -188,8 +188,7 @@ module Table = struct
                     columns; rows = rows_of_columns columns}
 
   (* Convert table to CSV string *)
-  let to_csv (t : t) = 
-    (* Create a header line with column names and types *)
+  let table_to_csv (t : t) = 
     let header_line =
       String.concat ","
         (Iarray.to_list t.headers) 
@@ -203,10 +202,23 @@ module Table = struct
         t.rows)
     in
     String.concat "\n" (header_line :: row_lines)
+  
+  let map_to_csv (headers : string iarray) (m : Cell.t PosMap.t) = 
+    let ncols = Iarray.length headers in
+    let nrows = if ncols = 0 then 0 else PosMap.cardinal m / ncols in
+    let header_line = String.concat "," (Iarray.to_list headers) in
+    let row_line r = 
+      String.concat ","
+        (List.init ncols (fun c -> Cell.to_string (PosMap.find (r, c) m)))
+    in
+    let row_lines = List.init nrows row_line in
+    String.concat "\n" (header_line :: row_lines)
+
+
 
   (* Save table to a CSV file *)
   let save (path : string) (t : t) =
-    let csv_string = to_csv t ^ "\n" in
+    let csv_string = table_to_csv t ^ "\n" in
     try
       Out_channel.with_open_text path (fun oc ->
         Out_channel.output_string oc csv_string;

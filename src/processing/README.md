@@ -103,6 +103,25 @@ Missing cells are in the map too, as `None` cells, so `cardinal` is always rows 
 
 Here `(1, 1)` is Bob's age.
 
+To fill a cell, `PosMap.add` the same position with a new cell. It returns a new map and leaves `m` unchanged. `Table.map_to_csv` then turns the map back into CSV text. The map has no column names, so pass them in with `t.headers`:
+
+```ocaml
+# let m2 = Table.PosMap.add (1, 1) (Cell.IntCell (Some 22)) m;;
+val m2 : Cell.t Table.PosMap.t = <abstr>
+
+# Table.missing_cells m2;;
+- : Table.PosMap.key list = []
+
+# print_endline (Table.map_to_csv t.headers m2);;
+name,age,score
+Alice,20,85
+Bob,22,92
+Charlie,21,78
+- : unit = ()
+```
+
+Use a cell of the column's type (`t.kinds`), here `IntCell` for `age`. Cells still missing are written as empty fields, as in `Bob,,92`. `map_to_csv` expects every `(row, column)` to be in the map, as it is for a map from `table_to_pos_map`, and raises `Not_found` otherwise.
+
 To use a column name instead of a number:
 
 ```ocaml
@@ -163,6 +182,7 @@ val int_of_cell : Cell.t -> int option = <fun>
 | `Table.save path t` | write `t` back to a CSV, column names only in the header |
 | `Table.table_to_pos_map t` | every cell in a `Table.PosMap`, keyed by `(row, column)` |
 | `Table.missing_cells m` | the `(row, column)` of every missing cell in a `PosMap` |
+| `Table.map_to_csv t.headers m` | a `PosMap` back to CSV text, with the given header names |
 | `Cell.is_present c` | `false` if the cell is `None` |
 | `Cell.to_string c` | the value as text, `""` if missing |
 | `Grouping.present_mask t.rows` | the R mask for every row |

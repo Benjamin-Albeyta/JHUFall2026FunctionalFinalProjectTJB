@@ -52,7 +52,8 @@ module Table : sig
   val get_columns :
     (int -> 'a -> ('b, string) result) -> 'a list -> ('b list, string) result
   val load : string -> (t, string) result
-  val to_csv : t -> string
+  val table_to_csv : t -> string
+  val map_to_csv : string iarray -> Cell.t PosMap.t -> string
   val save : string -> t -> (unit, string) result
   val table_to_string :
     t -> string iarray * string iarray iarray * string iarray iarray
