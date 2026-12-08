@@ -25,29 +25,45 @@ end
 
 module type GRAPHICAL_MODEL = sig
 
+  module Datum : DATUM
   module V : Graph.Sig.VERTEX
+  module G : module type of Graph.Imperative.Digraph.Concrete(V)
+  module Vmap : module type of Map.Make(V)
+  module Topo : module type of Graph.Topological.Make(G)
 
-  type datum
+  type datum = Datum.t
   type data = datum list
-  type graph
-  type vertex
-  type t
-  type state_dict
+  type datamap = data Vmap.t
+  type vertex = V.t
 
-  val get_state_dict : graph -> state_dict
+  module DatumList : sig
+    type t = data
+    val compare : t -> t -> int
+  end
 
-  val get_random_dgp : state_dict -> graph -> t
+  module P : module type of Pmf.Make(Datum)
+  module CP : module type of Cpmf.Make(DatumList)(Datum)
 
-  (* val sample : int -> t -> data list *)
+  type dist = Prob of P.t | CondProb of CP.t
+  type t = dist Vmap.t
+
+  val empty_datamap : datamap
+  val assign_state_dict : vertex -> data -> datamap -> datamap
+  val get_state_dict : G.t -> datamap
+
+  val get_random_dgp : datamap -> G.t -> t
+
+  val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
+  val sample : int -> G.t -> t -> datamap
 
 end
 
-module type DAG_MAKE = functor
-  (Datum : DATUM) (Dag : Graph.Sig.I) -> GRAPHICAL_MODEL
-  with type datum = Datum.t
-  and type graph = Dag.t
+module type MAKEDAGMODEL = functor
+  (Datum : DATUM) (V : Graph.Sig.VERTEX)
+  -> GRAPHICAL_MODEL
+  with module Datum = Datum and module V = V
 
-module DagMake : DAG_MAKE 
+module MakeDagModel : MAKEDAGMODEL 
 
 (* module type MODEL = sig
 

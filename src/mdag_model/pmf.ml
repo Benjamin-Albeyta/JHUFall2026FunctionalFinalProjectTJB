@@ -14,6 +14,7 @@ module type S = sig
   val update : x -> (float -> float) -> t -> t
   val assign : x -> float -> t -> t
   val normalize : t -> t
+  val create_random : x list -> t
   val count : x list -> t
   val fit : x list -> t
   val cdf : t -> t
@@ -62,6 +63,15 @@ module Make : MAKE = functor (Xx : COMPARABLE) -> struct
       let norm = XMap.fold (fun x y acc -> y +. acc) f' 0.0 in
       (* Normalizing constraint *)
       XMap.map (fun y -> y /. norm) f'
+
+  let create_random (ls : x list) : t =
+    if List.is_empty ls then zero
+    else
+    let random_floats : float list =
+        QCheck.Gen.generate ~n:(List.length ls) (QCheck.Gen.float_bound_inclusive 1.0)
+    in
+    List.fold_left2 (fun f xx value -> assign xx value f) zero ls random_floats
+    |> normalize
 
   let count xlist =
     let add_one_count (acc : t) (xx : x) : t =

@@ -107,6 +107,13 @@ module type S = sig
       - Otherwise [f] has some negative bindings, then [g = f |> trim |> normalize].
   *)
 
+  val create_random : x list -> t
+  (**
+    Given a list [ls] of [x] values,
+    [create_random ls] returns a PMF [f] such that the probability
+    [f(x) > 0] is a random number in [(0, 1)], for all values in [ls].
+  *)
+
   val count : x list -> t
   (**
       - If [xlist] is empty, [count xlist] returns [zero].
