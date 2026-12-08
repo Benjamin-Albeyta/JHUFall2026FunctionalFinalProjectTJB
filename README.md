@@ -105,3 +105,38 @@ Give me a graph I give you a vertex
 Fit will call model 
 
 then once you have fit you can do sample
+
+To be done: a README.md;
+
+Need a function that does this: 
+
+module Dag = Graph.Imperative.Digraph.Concrete(Vertex)
+
+let g = Dag.create ()
+
+let () =
+  Dag.add_vertex g "X1";
+  Dag.add_vertex g "X2";
+  Dag.add_vertex g "X3";
+  Dag.add_vertex g "R1";
+  Dag.add_vertex g "R2";
+  Dag.add_vertex g "R3";
+  Dag.add_edge g "X2" "X1";
+  Dag.add_edge g "X3" "X2";
+  Dag.add_edge g "X3" "X1";
+  Dag.add_edge g "R1" "X2";
+  Dag.add_edge g "R1" "X3";
+  Dag.add_edge g "R2" "R1";
+  Dag.add_edge g "R2" "X3";
+  Dag.add_edge g "R3" "X1";
+  Dag.add_edge g "R3" "R2"
+
+
+from model.ml (needs to get the graph input module)
+
+For tests: 
+
+Test data inputing, sample data processed into a new file and then make the test with that checking it output against a known result.
+
+I (Ben) need to implement the Graph implementation area.
+

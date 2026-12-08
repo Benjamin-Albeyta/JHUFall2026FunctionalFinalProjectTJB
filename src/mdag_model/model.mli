@@ -36,6 +36,12 @@ module type GRAPHICAL_MODEL = sig
   type datamap = data Vmap.t
   type vertex = V.t
 
+  val csvs_to_graph :
+    (string -> vertex) ->
+    string ->
+    string ->
+    (G.t, string) result
+
   module DatumList : sig
     type t = data
     val compare : t -> t -> int
@@ -63,7 +69,15 @@ module type MAKEDAGMODEL = functor
   -> GRAPHICAL_MODEL
   with module Datum = Datum and module V = V
 
+module Datum : DATUM
+
+module Vertex : Graph.Sig.VERTEX with type t = string
+
 module MakeDagModel : MAKEDAGMODEL 
+
+module M : GRAPHICAL_MODEL
+  with module Datum = Datum
+   and module V = Vertex
 
 (* module type MODEL = sig
 

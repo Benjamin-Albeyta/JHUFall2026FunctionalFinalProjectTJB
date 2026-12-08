@@ -3,3 +3,10 @@
   (libraries ounit2 processing)
   (deps data.csv))
 
+(test
+ (name test_model)
+ (libraries ounit2 model)
+ (deps
+  verticies_test.csv
+  edges_test.csv
+  bad_edges_test.csv))
