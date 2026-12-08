@@ -1,0 +1,5 @@
+(test
+  (name processing_tests)
+  (libraries ounit2 processing)
+  (deps data.csv))
+

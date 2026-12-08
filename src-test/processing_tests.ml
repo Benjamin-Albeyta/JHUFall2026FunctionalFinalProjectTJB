@@ -1,0 +1,92 @@
+open OUnit2
+open Processing
+
+  
+let table = Table.load "data.csv" |> Table.extract_table
+let map = Table.table_to_pos_map table
+let test1 _ = 
+  let csv_string = Table.table_to_csv table in
+  let actual_csv = 
+  "name,age,score\nAlice,20,85\nBob,,92\nCharlie,21,78" in
+  assert_equal actual_csv csv_string 
+
+let test2 _ = 
+  let headers = Iarray.to_list table.headers in
+  let kinds = Iarray.to_list (Table.column_types table) in
+  let expected_headers = ["name"; "age"; "score"] in
+  let expected_kinds = ["string"; "int"; "int"] in
+  assert_equal expected_headers headers;
+  assert_equal expected_kinds kinds
+
+let test3 _ =
+  let row = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.rows 0)) in
+  let expected_row = ["Alice"; "20"; "85"] in
+  assert_equal expected_row row
+
+let cell r c = Iarray.get (Iarray.get table.rows r) c
+let test4 _ =
+  let expected_cell = Cell.StringCell (Some "Bob") in
+  assert_equal expected_cell (cell 1 0);
+  let expected_cell2 = Cell.IntCell (Some 92) in
+  assert_equal expected_cell2 (cell 1 2)    
+
+let test5 _ =
+  let cell = Table.PosMap.find (1, 0) map in
+  let expected_cell = Cell.StringCell (Some "Bob") in
+  assert_equal expected_cell cell;
+  let cell2 = Table.PosMap.find (1, 2) map in
+  let expected_cell2 = Cell.IntCell (Some 92) in
+  assert_equal expected_cell2 cell2
+
+let test6 _ = 
+  let missing_cell = [(1, 1)] in
+  assert_equal (Table.missing_cells map) missing_cell
+
+let map2 = Table.PosMap.add (1, 1) (Cell.IntCell (Some 95)) map
+let test7 _ = 
+  let missing_cell = [] in
+  assert_equal (Table.missing_cells map2) missing_cell
+
+let int_of_cell = function Cell.IntCell v -> v | _ -> None
+let test8 _ = 
+  assert_equal (Some 20) (int_of_cell (cell 0 1));
+  assert_equal (Some 92) (int_of_cell (cell 1 2));
+  assert_equal None (int_of_cell (cell 1 1))
+
+
+let test9 _ =
+  let key_grouping = Iarray.get (Grouping.present_mask table.rows) 0 in
+  let expected_grouping = [true; true; true] in
+  assert_equal expected_grouping (Iarray.to_list key_grouping)
+
+let test10 _ =
+  let bindings = List.hd (Grouping.BoolArrayMap.bindings (Grouping.mapping_of_table table)) in
+  let expected_bindings =
+    (Iarray.of_list [true; false; true], [1]) in
+  assert_equal expected_bindings bindings
+
+let test11 _ =
+  let col = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.columns 0)) in
+  let expected_col = ["Alice"; "Bob"; "Charlie"] in
+  assert_equal expected_col col
+
+
+let series =
+  "Student tests" >::: [ "csv test" >:: test1;
+                         "column type test" >:: test2;
+                         "row test" >:: test3; 
+                         "read cell test from table" >:: test4;
+                         "read cell test from map" >:: test5;
+                         "missing cell test" >:: test6;
+                         "no missing cell test" >:: test7;
+                         "int cell test" >:: test8;
+                         "grouping test" >:: test9;
+                         "bindings test" >:: test10;
+                         "column test" >:: test11;]
+
+                        
+
+
+
+let () = run_test_tt_main series
+
