@@ -225,6 +225,13 @@ module Table = struct
         Ok ())
     with Sys_error msg -> Error msg
 
+  let save_csv_string (path : string) (csv_string : string) =
+    try
+      Out_channel.with_open_text path (fun oc ->
+        Out_channel.output_string oc csv_string;
+        Ok ())
+    with Sys_error msg -> Error msg
+
   (* Convert table to a string representation *)
   let table_to_string (t : t) = 
      ( t.headers,

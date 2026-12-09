@@ -55,6 +55,7 @@ module Table : sig
   val table_to_csv : t -> string
   val map_to_csv : string iarray -> Cell.t PosMap.t -> string
   val save : string -> t -> (unit, string) result
+  val save_csv_string : string -> string -> (unit, string) result
   val table_to_string :
     t -> string iarray * string iarray iarray * string iarray iarray
   val extract_table : (t, string) result -> t

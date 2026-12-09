@@ -1,3 +1,8 @@
 (library
   (name processing)
   (modules processing))
+
+(library
+  (name bridge)
+  (modules bridge)
+  (libraries ocamlgraph processing model))
