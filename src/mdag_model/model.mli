@@ -34,6 +34,8 @@ module type GRAPHICAL_MODEL = sig
   type datum = Datum.t
   type data = datum list
   type datamap = data Vmap.t
+  type dataopt = (datum option) list
+  type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
   val csvs_to_graph :
@@ -60,7 +62,29 @@ module type GRAPHICAL_MODEL = sig
   val get_random_dgp : datamap -> G.t -> t
 
   val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
+  (**
+      Let [n] be a number of values to sample, [dgp] is the distribution map
+      associated to the DAG [g], [v] is a vertex subjected to sampling, and
+      [datamap_in] is the "data table obtained so far", usually by sampling over
+      other vertices before [v] in the graph.
+
+      [sample_a_var n g dgp v datamap_in] returns a new [datamap],
+      which is exactly like [datamap_in] but with one additional bindings [(v, new_col)].
+      [new_col] is a list of [datum] (value) that [v] can take, obtained by sampling
+      from the probability/conditional probability associated to [v] as given in [dgp].
+
+      Mathematically, let $p(V | PA)$ be the probability/conditional probability
+      associated to [v] in the DAG [g], where $PA$ denotes the parents of [v] in [g],
+      this function sample [n] values
+      \[
+        v_i ~ p(V | PA = pa_i),    i = 1, ..., n
+      \]
+      The [pa_i] is the ith-value for [PA] taken from [datamap_in].
+    *)
+
   val sample : int -> G.t -> t -> datamap
+  val impute : dataopt_map -> G.t -> t -> datamap
+  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
 end
 

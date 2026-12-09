@@ -80,7 +80,8 @@ module type GRAPHICAL_MODEL = sig
   type datum = Datum.t
   type data = datum list
   type datamap = data Vmap.t
-  (* type graph = G.t *)
+  type dataopt = (datum option) list
+  type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
   val csvs_to_graph :
@@ -108,6 +109,8 @@ module type GRAPHICAL_MODEL = sig
 
   val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
   val sample : int -> G.t -> t -> datamap
+  val impute : dataopt_map -> G.t -> t -> datamap
+  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
 end
 
@@ -129,6 +132,8 @@ module MakeDagModel : MAKEDAGMODEL = functor
   type datum = Datum.t
   type data = datum list
   type datamap = data Vmap.t
+  type dataopt = (datum option) list
+  type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
   (*New Addition*)
@@ -236,7 +241,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
       with binding "X1" -> [["a";4]; ["a";5]; ["b";4]; ["b";5]; ["c";4]; ["c";5]]
       *)
       let s = List.map (fun pa -> Vmap.find pa sdict) pa_ls in
-      match s with
+      match List.rev s with
       | [] -> []
       | hd :: [] -> (List.map (fun value -> [value]) hd)
       | hd :: tl ->
@@ -255,7 +260,14 @@ module MakeDagModel : MAKEDAGMODEL = functor
       | _, _ -> None
     ) pa_state_dict sdict
 
-  let cols_to_rows (column_list : 'a list list) : 'a list list=
+  let cols_to_rows (column_list : 'a list list) : 'a list list =
+    (**
+      A data table [tb] can be viewed in two ways
+      1. A list of [column], where each [column] is itself a list of value, ['a list].
+      2. A list of [row], where each [row] is itself a list of value, ['a list].
+      Given a data table in the first form, e.g., [column_list],
+      [cols_to_rows column_list] returns the same data table in the second form.
+    *)
     match column_list with
     | [] -> []
     | hd :: [] -> List.map (fun a -> [a]) hd
@@ -264,7 +276,27 @@ module MakeDagModel : MAKEDAGMODEL = functor
         List.map2 (fun a b -> a :: b) next_col acc_rows
       ) (List.map (fun a -> [a]) hd) tl
 
-  let sample_a_var (n : int) (g : G.t) (dgp : t) (v : vertex) (datamap_in : datamap) : datamap =
+  let sample_a_var
+    (n : int) (g : G.t) (dgp : t) (v : vertex) (datamap_in : datamap) : datamap =
+    (**
+      Let [n] be a number of values to sample, [dgp] is the distribution map
+      associated to the DAG [g], [v] is a vertex subjected to sampling, and
+      [datamap_in] is the "data table obtained so far", usually by sampling over
+      other vertices before [v] in the graph.
+
+      [sample_a_var n g dgp v datamap_in] returns a new [datamap],
+      which is exactly like [datamap_in] but with one additional bindings [(v, new_col)].
+      [new_col] is a list of [datum] (value) that [v] can take, obtained by sampling
+      from the probability/conditional probability associated to [v] as given in [dgp].
+
+      Mathematically, let $p(V | PA)$ be the probability/conditional probability
+      associated to [v] in the DAG [g], where $PA$ denotes the parents of [v] in [g],
+      this function sample [n] values
+      \[
+        v_i ~ p(V | PA = pa_i),    i = 1, ..., n
+      \]
+      The [pa_i] is the ith-value for [PA] taken from [datamap_in].
+    *)
     let f = Vmap.find v dgp in
     let new_col =
       match f with
@@ -272,8 +304,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
       | CondProb f' ->
         let pa_ls = G.succ g v in
         let ls_of_data_columns = List.fold_left (
-          fun acc pa ->
-            try (Vmap.find pa datamap_in) :: acc with Not_found -> acc
+          fun acc pa -> try (Vmap.find pa datamap_in) :: acc with Not_found -> acc
           ) [] pa_ls
         in
         let ls_of_data_rows = cols_to_rows ls_of_data_columns in
@@ -284,8 +315,105 @@ module MakeDagModel : MAKEDAGMODEL = functor
 
   let sample (n : int) (g : G.t) (dgp : t) : datamap =
     (** sample involves folding according to the topological order of the graph *)
-    Topo.fold (fun v acc -> v :: acc) g []
-    |> List.fold_left (fun acc v -> sample_a_var n g dgp v acc) Vmap.empty
+    let vertex_order = Topo.fold (fun v acc -> v :: acc) g [] in
+    List.fold_left (fun acc v -> sample_a_var n g dgp v acc) Vmap.empty vertex_order
+
+  let binary_filter (mask : bool list) (ls : 'a list) : 'a list =
+    (** Filter the list [ls] using the binary mask [mask] *)
+    if (List.length ls) != (List.length mask) then []   (* error *)
+    else
+      List.combine ls mask
+      |> List.filter (fun (_, boo) -> boo) |> List.map (fun (a, boo) -> a)
+
+  let substitute (mask : bool list) (ls : 'a list) (sub : 'a list) : 'a list =
+    (** Filtering elements of [ls] corresponding to [mask] being true,
+    then replace these elements with elements of [sub] *)
+    if (List.length ls) != (List.length mask) then []   (* error *)
+    else
+      let module SecretIntMap = Map.Make(Int) in
+      let ids = List.mapi (fun id _ -> id) ls in
+      let ls_map = SecretIntMap.of_list (List.combine ids ls)
+      and mask_map = SecretIntMap.of_list (List.combine ids mask) in
+      let replaced_ids = mask_map |> SecretIntMap.filter (fun id boo -> boo)
+        |> SecretIntMap.to_list |> List.map (fun (id, _) -> id) in
+      let sub_map = SecretIntMap.of_list (List.combine replaced_ids sub) in
+      SecretIntMap.union (fun id l s -> Some s) ls_map sub_map
+      |> SecretIntMap.to_list |> List.map (fun (_, a) -> a)
+  
+  let unwrap_opt_2darray (error : 'a) (lls : ('a option) list list) : 'a list list =
+    lls |> List.map (fun r -> r |> List.map (fun a_opt ->
+      match a_opt with Some a -> a | None -> error
+    ))
+
+  let impute (din : dataopt_map) (g : G.t) (dgp : t) : datamap =
+    (**
+      [impute din g dgp] creates a new datamap retaining all non-missing values in [din],
+      and substituting all missing values with values.
+      Basically sampling with conditioning. Pseudo-code
+      ```
+        for ([V] in [vertex_order]) {
+          let [f] = the Prob/CondProb p(V | PA) of [V] given its parents [PA]
+          let [r_list] = the rows of [din] inwhich the values of [V] are missing
+          for ([r] in [r_list]) {
+            let [pa] be the value of [PA] in [r]
+            sample 1 value [y] from [f] with [PA] is set at [pa]
+            replace the missing value of [V] in [r] with [y]
+          }
+        }
+        return the datamap [din] without missing values
+      ```
+    *)
+    let impute_V (v : vertex) (df : dataopt_map) : dataopt_map =
+      begin
+        let col_v = Vmap.find v df in
+        let mfilter (cell : datum option) =
+          match cell with Some _ -> false | None -> true in
+        let mmask = List.map mfilter col_v in
+          (** a binary column where 1 means V is missing and 0 means V has value *)
+        let f = Vmap.find v dgp in
+        let imputed_values =
+          begin
+            match f with
+            | Prob f' ->
+              P.sample (List.length @@ List.filter (fun boo -> boo) mmask) f'
+            (* V does not have a parent -> Sample [n] sample fron p(V),
+            where [n] is the number of cell in column of V with missing values *)
+            | CondProb f' ->
+              let pa_ls = G.succ g v in
+              let pa_cols = List.fold_left (
+                fun acc pa -> try (Vmap.find pa df) :: acc with Not_found -> acc
+                ) [] pa_ls
+              in
+              let r_list = pa_cols |> cols_to_rows |> binary_filter mmask
+                |> unwrap_opt_2darray (StringCell "Unwrap error with impute_V")
+              in
+              List.map (fun r -> CP.sample r 1 f' |> List.hd) r_list
+          end
+          |> List.map (fun r -> Some r)   (* Return to option *)
+        in
+        let new_col = substitute mmask col_v imputed_values in
+        Vmap.add v new_col df
+      end
+    in
+    let vertex_order = Topo.fold (fun v acc -> v :: acc) g [] in
+    let to_impute_vertex_order =
+      vertex_order
+      |> List.filter (fun v -> Vmap.mem v din)    (* variable must be in [din] *)
+      |> List.filter (fun v -> Vmap.find v din |> List.exists (fun a -> a == None))
+      (* variable must have missing value *)
+    in
+    List.fold_left (fun acc v -> impute_V v acc) din to_impute_vertex_order
+    |> Vmap.map (fun dopt -> dopt |> List.map (fun d ->
+      match d with Some d -> d | None -> (StringCell "Unwrap error with impute")
+    ))
+
+  let make_missing (pair_XR : (vertex * vertex) list) (din : datamap) : dataopt_map =
+    let make_missing ((x, r) : vertex * vertex) : dataopt =
+      List.combine (Vmap.find x din) (Vmap.find r din)
+      |> List.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
+    in
+    List.fold_left (fun acc (x, r) -> Vmap.add x (make_missing (x, r)) acc)
+    Vmap.empty pair_XR
 
 end
 
