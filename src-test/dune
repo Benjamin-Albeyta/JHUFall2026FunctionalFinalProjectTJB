@@ -1,12 +1,23 @@
 (test
   (name processing_tests)
+  (modules processing_tests)
   (libraries ounit2 processing)
   (deps data.csv))
 
 (test
  (name test_model)
+ (modules test_model)
  (libraries ounit2 model)
  (deps
   verticies_test.csv
   edges_test.csv
   bad_edges_test.csv))
+
+(test
+ (name bridge_tests)
+ (modules bridge_tests)
+ (libraries ounit2 model processing bridge)
+  (deps
+   verticies_test.csv
+   edges_test.csv
+   bad_edges_test.csv))
