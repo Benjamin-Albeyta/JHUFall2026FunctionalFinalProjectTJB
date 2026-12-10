@@ -98,10 +98,10 @@ let series =
                          "bindings test" >:: test10;
                          "column test" >:: test11;
                          "save test" >:: test12;]
-
+(* 
                         
 
 
 
-let () = run_test_tt_main series
+let () = run_test_tt_main series *)
 

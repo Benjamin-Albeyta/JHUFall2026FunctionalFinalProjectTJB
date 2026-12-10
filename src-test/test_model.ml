@@ -1,3 +1,5 @@
+open OUnit2
+
 (* Import the graph from the CSV files. *)
 let load_graph () =
   match Model.M.csvs_to_graph
@@ -9,7 +11,7 @@ let load_graph () =
   | Error msg -> failwith msg
 
 
-let test_vertices () =
+let test_vertices _ =
   let g = load_graph () in
 
   let module G = Model.M.G in
@@ -26,7 +28,7 @@ let test_vertices () =
   assert (G.mem_vertex g "ISOLATED")
 
 
-let test_edges () =
+let test_edges _ =
   let g = load_graph () in
 
   let module G = Model.M.G in
@@ -42,7 +44,7 @@ let test_edges () =
   assert (not (G.mem_edge g "X1" "X2"))
 
 
-let test_invalid_edges_csv () =
+let test_invalid_edges_csv _ =
   match Model.M.csvs_to_graph
     (fun s -> s)
     "verticies_test.csv"
@@ -59,7 +61,7 @@ module Vmap = Model.M.Vmap
 module CP = Model.M.CP
 module P = Model.M.P
 
-let test_main_pipeline () =
+let test_main_pipeline _ =
   (* 1. Define the possible values each variable can take *)
   let x1cal = [IntCell 0; IntCell 1; IntCell 2]
   and x2cal = [StringCell "hi"; StringCell "hello"; StringCell "hola"]
@@ -166,12 +168,20 @@ let test_main_pipeline () =
   in
     Vmap.mapi (fun v true_p -> max_diff (Vmap.find v impute_fitted_dgp) true_p) true_dgp *)
   
+let series =
+  "Student tests" >::: [
+    "vertex test" >:: test_vertices
+    ; "edge test" >:: test_edges
+    ; "invalid edge test" >:: test_invalid_edges_csv
+    ; "read cell test from table" >:: test_main_pipeline
+  ]
 
-let () =
+(* let () = run_test_tt_main series *)
+(* let () =
   test_vertices ();
   test_edges ();
   test_invalid_edges_csv ();
   print_endline "All graph CSV tests passed!";
 
   test_main_pipeline ();
-  print_endline "The main pipeline test passed!";
+  print_endline "The main pipeline test passed!"; *)

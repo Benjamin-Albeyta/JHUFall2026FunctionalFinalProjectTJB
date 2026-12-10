@@ -1,18 +1,55 @@
-(executable
+(library
   (name processing_tests)
   (modules processing_tests)
   (libraries ounit2 processing))
 
+(library
+ (name test_model)
+ (modules test_model)
+ (libraries ounit2 model ocamlgraph processing bridge))
+
+(executable
+  (name tests)
+  (modules tests)
+  (libraries
+    processing_tests test_model))
+
 (rule
-  (target (dir "_bisect"))
-  (alias runtest)
-  (deps data.csv data_types.csv)
-  (action
-    (setenv BISECT_FILE "_bisect/bisect"
-      (progn
-      (run mkdir -p _bisect)
-      (run touch _bisect/dummy)
-      (run %{exe:processing_tests.exe})))))
+ (target (dir "_bisect"))
+ (alias runtest)
+ (deps data.csv data_types.csv verticies_test.csv edges_test.csv bad_edges_test.csv)
+ (action
+  (setenv BISECT_FILE "_bisect/bisect"
+    (progn
+    (run mkdir -p _bisect)
+    (run touch _bisect/dummy)
+    (run %{exe:tests.exe})))))
+
+; (rule
+;   (target (dir "_bisect"))
+;   (alias runtest)
+;   (deps
+;     data.csv data_types.csv verticies_test.csv edges_test.csv bad_edges_test.csv)
+;   (action
+;     (setenv BISECT_FILE "_bisect/bisect"
+;       (progn
+;       (run mkdir -p _bisect)
+;       (run touch _bisect/dummy)
+;       (run %{exe:processing_tests.exe})))))
+
+
+
+; (rule
+;   (target (dir "_bisect"))
+;   (alias runtest)
+;   (deps
+;     )
+;   (action
+;     (setenv BISECT_FILE "_bisect/bisect"
+;       (progn
+;       (run mkdir -p _bisect)
+;       (run touch _bisect/dummy)
+;       (run %{exe:test_model.exe})))))
 
 ; In the Project folder
 ; dune test --instrument-with bisect_ppx_ng
@@ -20,14 +57,14 @@
 ; bisect-ppx-report html 
 ; open _coverage/index.html 
 
-(test
- (name test_model)
- (modules test_model)
- (libraries ounit2 model ocamlgraph processing bridge)
- (deps
-  verticies_test.csv
-  edges_test.csv
-  bad_edges_test.csv))
+; (test
+;  (name test_model)
+;  (modules test_model)
+;  (libraries ounit2 model ocamlgraph processing bridge)
+;  (deps
+;   verticies_test.csv
+;   edges_test.csv
+;   bad_edges_test.csv))
 
 ; (test
 ;  (name bridge_tests)
