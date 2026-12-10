@@ -56,10 +56,32 @@ module type GRAPHICAL_MODEL = sig
   type t = dist Vmap.t
 
   val empty_datamap : datamap
+
+  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
+
   val assign_state_dict : vertex -> data -> datamap -> datamap
-  val get_state_dict : G.t -> datamap
+  (** If [s] is a state_dict - a map from vertices to lists of their possible values,
+  [v] is a vertex and [values] is a list of possible values of [v],
+  [assign_state_dict v values s] returns a new state_dict with all the bindings from [s],
+  except that the binding of [v] is [values]. *)
+
+  val get_state_dict : datamap -> datamap
+  (** If [df] is a data table (a map from vertex to column = list of datum),
+  [get_state_dict df g] returns a state_dict - a map from vertices to lists of their
+  possible values *)
 
   val get_random_dgp : datamap -> G.t -> t
+  (** Suppose [s] is a state_dict - a map from vertices to lists of their possible values,
+  e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
+  [get_random_dgp s g] returns a DGP Markov to the graph [g]. The values of this
+  dgp are random, and the probability/conditional probability p(v | pa) involved
+  are positive for all values of [v] and [pa]. In the above example, if [v2] is the only
+  parent of [v1], then that means [p(v1|v2) > 0] for all values of [v1], [v2]. *)
+
+  val fit_complete_case : datamap -> G.t -> t
+  (** If [df] is a data table (a map from vertex to column = list of datum)
+  without missing value, [fit_complete_case df g] returns a DGP Markov to the graph [g]
+  by counting the data. This is maximum likelihood estimate in finite variable cases. *)
 
   val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
   (**
@@ -84,7 +106,6 @@ module type GRAPHICAL_MODEL = sig
 
   val sample : int -> G.t -> t -> datamap
   val impute : dataopt_map -> G.t -> t -> datamap
-  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
 end
 
