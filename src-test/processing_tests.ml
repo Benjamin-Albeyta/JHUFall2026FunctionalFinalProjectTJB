@@ -63,12 +63,26 @@ let test10 _ =
   let bindings = List.hd (Grouping.BoolArrayMap.bindings (Grouping.mapping_of_table table)) in
   let expected_bindings =
     (Iarray.of_list [true; false; true], [1]) in
-  assert_equal expected_bindings bindings
+  assert_equal expected_bindings bindings;
+  assert_equal (ResultM.return (Grouping.mapping_of_table table)) (Grouping.mapping_of_path "data.csv")
 
 let test11 _ =
   let col = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.columns 0)) in
   let expected_col = ["Alice"; "Bob"; "Charlie"] in
   assert_equal expected_col col
+
+let test12 _ = 
+  let t = Table.load "data_types.csv" |> Table.extract_table in
+  let m = Table.table_to_pos_map t in
+
+  let complete_t = Table.complete_rows_table t in
+  let (_, _, rows) = Table.table_to_string complete_t in
+  assert_equal (Table.map_to_csv t.headers m) (Table.table_to_csv t);
+  assert_equal (Ok ()) (Table.save "data_types_saved.csv" t);
+  assert_equal (Ok ()) (Table.save_csv_string "data_types_saved.csv" (Table.table_to_csv t));
+  assert_equal ("21") (Iarray.get (Iarray.get rows 1) 1)
+
+
 
 
 let series =
@@ -82,7 +96,8 @@ let series =
                          "int cell test" >:: test8;
                          "grouping test" >:: test9;
                          "bindings test" >:: test10;
-                         "column test" >:: test11;]
+                         "column test" >:: test11;
+                         "save test" >:: test12;]
 
                         
 

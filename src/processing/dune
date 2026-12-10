@@ -1,8 +1,10 @@
 (library
   (name processing)
-  (modules processing))
+  (modules processing)
+  (instrumentation (backend bisect_ppx_ng)))
 
 (library
   (name bridge)
   (modules bridge)
-  (libraries ocamlgraph processing model))
+  (libraries ocamlgraph processing model)
+  (instrumentation (backend bisect_ppx_ng)))

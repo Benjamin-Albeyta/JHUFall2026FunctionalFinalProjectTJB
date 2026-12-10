@@ -1,8 +1,24 @@
-(test
+(executable
   (name processing_tests)
   (modules processing_tests)
-  (libraries ounit2 processing)
-  (deps data.csv))
+  (libraries ounit2 processing))
+
+(rule
+  (target (dir "_bisect"))
+  (alias runtest)
+  (deps data.csv data_types.csv)
+  (action
+    (setenv BISECT_FILE "_bisect/bisect"
+      (progn
+      (run mkdir -p _bisect)
+      (run touch _bisect/dummy)
+      (run %{exe:processing_tests.exe})))))
+
+; In the Project folder
+; dune test --instrument-with bisect_ppx_ng
+; bisect-ppx-ng-report summary 
+; bisect-ppx-report html 
+; open _coverage/index.html 
 
 (test
  (name test_model)

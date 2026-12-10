@@ -1,0 +1,4 @@
+name,age,score,student,gpa
+Alice,20,85,true,3.1
+Bob,NA,92,NA,NA
+Charlie,21,78,false,3.2
