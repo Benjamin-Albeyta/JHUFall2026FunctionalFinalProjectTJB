@@ -7,7 +7,7 @@
 (test
  (name test_model)
  (modules test_model)
- (libraries ounit2 model)
+ (libraries ounit2 model  ocamlgraph)
  (deps
   verticies_test.csv
   edges_test.csv
