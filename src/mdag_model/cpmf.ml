@@ -83,7 +83,7 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
       |> List.flatten
     in
     let random_floats : float list =
-        QCheck.Gen.generate ~n:(List.length states) (QCheck.Gen.float_bound_inclusive 1.0)
+        QCheck.Gen.generate ~n:(List.length states) (QCheck.Gen.float_range 0.2 0.8)
     in
     List.fold_left2 (fun f (x', y') value -> assign x' y' value f)
       zero states random_floats

@@ -57,6 +57,7 @@ module type GRAPHICAL_MODEL = sig
 
   val empty_datamap : datamap
 
+  val dataoptmap_to_datamap : dataopt_map -> datamap
   val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
   val assign_state_dict : vertex -> data -> datamap -> datamap

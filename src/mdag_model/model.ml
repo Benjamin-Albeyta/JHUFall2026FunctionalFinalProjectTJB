@@ -95,6 +95,7 @@ module type GRAPHICAL_MODEL = sig
 
   val empty_datamap : datamap
 
+  val dataoptmap_to_datamap : dataopt_map -> datamap
   val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
   val assign_state_dict : vertex -> data -> datamap -> datamap
@@ -212,6 +213,14 @@ module MakeDagModel : MAKEDAGMODEL = functor
   let empty_datamap = Vmap.empty
 
   (** {3 Helper functions} *)
+
+  let datumopt_to_datum (x : datum option) : datum =
+    match x with
+    | Some x -> x
+    | None -> StringCell "NA"
+
+  let dataoptmap_to_datamap (df : dataopt_map) : datamap =
+    Vmap.map (fun ls -> List.map datumopt_to_datum ls) df
 
   let get_vertices (g : G.t) = Topo.fold (fun v acc -> v :: acc) g []
   (* Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
@@ -342,6 +351,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
     ) pa_state_dict sdict
 
   let fit_complete_case (df : datamap) (g : G.t) : t =
+    (* df is a map from vertex to column *)
     let vertices = get_vertices g in
     let fit_v (v : vertex) : dist =
       let pa = G.succ g v in

@@ -68,7 +68,7 @@ module Make : MAKE = functor (Xx : COMPARABLE) -> struct
     if List.is_empty ls then zero
     else
     let random_floats : float list =
-        QCheck.Gen.generate ~n:(List.length ls) (QCheck.Gen.float_bound_inclusive 1.0)
+        QCheck.Gen.generate ~n:(List.length ls) (QCheck.Gen.float_range 0.2 0.8)
     in
     List.fold_left2 (fun f xx value -> assign xx value f) zero ls random_floats
     |> normalize
