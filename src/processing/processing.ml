@@ -247,6 +247,16 @@ module Table = struct
   (* Get the types of the columns in the table *)
   let column_types (t : t) = Iarray.map Cell.kind_to_string t.kinds
 
+  let complete_rows_table table =  
+    let rows = 
+      table.rows
+      |> Iarray.to_list
+      |> List.filter (Iarray.for_all Cell.is_present) 
+      |> Iarray.of_list
+    in
+    {table with rows; columns = rows_of_columns rows}
+ 
+
 end
 
 module Grouping = struct

@@ -60,6 +60,7 @@ module Table : sig
     t -> string iarray * string iarray iarray * string iarray iarray
   val extract_table : (t, string) result -> t
   val column_types : t -> string iarray
+  val complete_rows_table : t -> t
 end
 
 (* Grouping operations *)
