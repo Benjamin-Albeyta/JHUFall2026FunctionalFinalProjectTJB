@@ -37,7 +37,7 @@ module Cell : sig
   (** [kind_of_value value] Infer the kind of a value for a column type*)
 
   val infer_kind : string -> string list -> (kind, string) result
-  (** [infer_kind header values] Infer the kind of a column based on its values *)
+  (** [infer_kind header values] Infer the kind of a column based on the first non-missing value *)
 
   val parse_as : kind -> string -> string list -> (t iarray, string) result
   (** [parse_as kind header values] Parse a column of values as a specific cell kind *)
@@ -64,7 +64,7 @@ module Table : sig
   (* A table with headers, columns, rows, and column types, record *)
 
   module PosMap : Map.S with type key = int * int
-  (* A map from positions (row, collumn) to cells *)
+  (* A map from positions (row, column) to cells *)
 
   val table_to_pos_map : t -> Cell.t PosMap.t
   (** [table_to_pos_map table] Convert a table to a position map *)
@@ -102,6 +102,7 @@ module Table : sig
   (** [column_types table] Get the column types of a table as a string array *)
 
   val complete_rows_table : t -> t
+  (* At least, one row is complete *)
   (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells) *)
 end
 

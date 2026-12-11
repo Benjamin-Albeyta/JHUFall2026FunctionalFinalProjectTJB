@@ -18,7 +18,7 @@ let ( let* ) = ResultM.bind
 
 module Cell = struct
   (* Created a type for a cell, 4 different kinds in this type, each with option. 
-  This way, either iarray or list can this in as a type even with different kinds.l*)
+  This way, either iarray or list can take this in as a type even with different kinds.*)
   type t = 
     | IntCell of int option
     | FloatCell of float option
@@ -86,11 +86,9 @@ module Cell = struct
 end
 
 module Csv = struct
-    (* Split the line of csv file with 'c' *)
+  (* Split a CSV line on commas and trim each field *)
   let split line = List.map String.trim (String.split_on_char ',' line)
-  (* Collect columns called from read_columns. 
-  Raises error when the items sepratated by comma in a row 
-  doesn't match with the number of columns*)
+  (* Collect columns called from read_columns. Returns Error when a row's field count differs from the number of columns*)
   let rec collect_columns ic ncols lineno cols =
     match In_channel.input_line ic with
     | None -> Ok (List.map List.rev cols)
@@ -102,7 +100,7 @@ module Csv = struct
       else
         collect_columns ic ncols (lineno + 1)
           (List.map2 (fun col field -> field :: col) cols fields)
-  (* Raises when the CSV is empty, read columns by calling collect_columns, first element is headers, second element is for columns *)
+  (* Returns Ok (headers, columns), or Error when the file is empty or cannot be opened *)
   let read_columns path =
     try
       In_channel.with_open_text path (fun ic ->
@@ -216,14 +214,6 @@ module Table = struct
 
 
 
-  (* Save table to a CSV file *)
-  let save (path : string) (t : t) =
-    let csv_string = table_to_csv t ^ "\n" in
-    try
-      Out_channel.with_open_text path (fun oc ->
-        Out_channel.output_string oc csv_string;
-        Ok ())
-    with Sys_error msg -> Error msg
 
   let save_csv_string (path : string) (csv_string : string) =
     try
@@ -231,6 +221,10 @@ module Table = struct
         Out_channel.output_string oc csv_string;
         Ok ())
     with Sys_error msg -> Error msg
+  
+  let save (path : string) (t : t) =
+    save_csv_string path (table_to_csv t ^ "\n")
+
 
   (* Convert table to a string representation *)
   let table_to_string (t : t) = 
@@ -284,8 +278,6 @@ module Grouping = struct
     in
     BoolArrayMap.map List.rev groups
 
-  (* let of_table (t : Table.t) = group_by_key (present_mask t.rows) *)
-  (* let mapping_of_table (t : Table.t) = BoolArrayMap.bindings (group_by_key (present_mask t.rows)) *)
   (* Group rows by a key *)
   let mapping_of_table (t : Table.t) = group_by_key (present_mask t.rows)
   (* Create a mapping from a file path *)
