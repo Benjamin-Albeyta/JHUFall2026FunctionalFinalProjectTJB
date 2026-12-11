@@ -144,5 +144,5 @@ I (Ben) need to implement the Graph implementation area.
   - Used AI (Different versions of Sonnet, Opus, Fable) 
   - Used Copilot for code suggestions in some cases (mostly in mli files for comments for signatures)
   - Generated README.md in processing folder to provide the basice manual for the library
-  - AI has been used for troubleshooting purpose mostly as well as initial search and usage for the necessary library functions
+  - AI has been used for troubleshooting purpose mostly as well as initial search and usage for the necessary library functions and examples just like Google would be used for in the old days.
   - AI has been used to assist in code validation, correctness, and quality checking
