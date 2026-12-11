@@ -1,6 +1,9 @@
 # processing
 
-Reads a CSV file into a typed table and tells you which cells are missing. In the m-DAG model, the values are X and the missing pattern is R.
+This folder holds two libraries:
+
+- `processing` reads a CSV file into a typed table, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R.
+- `bridge` turns the model's data (`Model.M.datamap`) into CSV text. It is a separate library because it needs both `processing` and `model`, and `model` already depends on `processing`.
 
 ## 1. CSV format
 
@@ -15,16 +18,34 @@ Charlie,21,78
 
 A missing value is an empty field, `NA`, `N/A` or `null`, in any letter case.
 
+All four types in one file (`src-test/data_types.csv`):
+
+```csv
+name,age,score,student,gpa
+Alice,20,85,true,3.1
+Bob,NA,92,NA,NA
+Charlie,21,78,false,3.2
+```
+
+Limits of the reader:
+
+- Lines are split on every comma. Quotes are not understood, so a value cannot contain a comma.
+- Blank lines are skipped.
+- Only lowercase `true` and `false` are bools. A column starting with `True` is read as `string`.
+- A float column must start with a value that has a decimal point. A column starting `4` and later holding `3.25` is an error, because `4` makes it an `int` column.
+
 ## 2. Add it to a dune file
 
 ```
 (library
   (name model)
   (modules model)
-  (libraries sig dag cpmf processing))
+  (libraries qcheck ocamlgraph pmf cpmf processing))
 ```
 
-Then write `Processing.` before each name, or put `open Processing` at the top of the file. Every library in `src/mdag_model/dune` already lists `processing`.
+Then write `Processing.` before each name, or put `open Processing` at the top of the file. The `model` library in `src/mdag_model/dune` already lists `processing`.
+
+To use the bridge as well, list `bridge` too (see section 8).
 
 ## 3. Load a file
 
@@ -34,9 +55,9 @@ match Processing.Table.load "data.csv" with
 | Ok t -> (* use t *) ()
 ```
 
-`Table.load` returns `Error msg` instead of raising, for example when a column has no values at all, or a later value doesn't match the type inferred from the first one (a column starting `1` and later holding `2.5` is an error).
+`Table.load` returns `Error msg` instead of raising, for example when the file does not exist, a column has no values at all, or a later value doesn't match the type inferred from the first one (a column starting `1` and later holding `2.5` is an error).
 
-The outputs below are exact `utop` output on the `data.csv` above, started from the `Project` folder. With `#use`, leave out the `Processing.` prefix.
+The outputs in sections 3 to 7 are exact `utop` output on the `data.csv` above, started from the `Project` folder. With `#use`, leave out the `Processing.` prefix.
 
 ```ocaml
 # #use "src/processing/processing.ml";;
@@ -59,6 +80,33 @@ The outputs below are exact `utop` output on the `data.csv` above, started from 
 ```
 
 `t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the inferred types.
+
+A file that does not exist:
+
+```ocaml
+# Table.load "no_such_file.csv";;
+- : Table.t ResultM.m = Error "no_such_file.csv: No such file or directory"
+```
+
+Float and bool columns, from `src-test/data_types.csv`:
+
+```ocaml
+# let t2 = Table.load "src-test/data_types.csv" |> Table.extract_table;;
+
+# Table.column_types t2;;
+- : string iarray = [|"string"; "int"; "int"; "bool"; "float"|]
+
+# Iarray.get t2.rows 2;;
+- : Cell.t iarray =
+[|Cell.StringCell (Some "Charlie"); Cell.IntCell (Some 21);
+  Cell.IntCell (Some 78); Cell.BoolCell (Some false);
+  Cell.FloatCell (Some 3.2)|]
+
+# Iarray.get t2.rows 1;;
+- : Cell.t iarray =
+[|Cell.StringCell (Some "Bob"); Cell.IntCell None; Cell.IntCell (Some 92);
+  Cell.BoolCell None; Cell.FloatCell None|]
+```
 
 ## 4. Read a cell (X)
 
@@ -172,18 +220,136 @@ val int_of_cell : Cell.t -> int option = <fun>
 [([|true; false; true|], [1]); ([|true; true; true|], [0; 2])]
 ```
 
-## 6. Everything you will need
+`Grouping.mapping_of_path` does the load and the grouping in one step, and returns `Error msg` if the file cannot be loaded:
+
+```ocaml
+# Grouping.mapping_of_path "data.csv" |> Result.map Grouping.BoolArrayMap.bindings;;
+- : ((Grouping.BoolArrayMap.key * int list) list, string) result =
+Ok [([|true; false; true|], [1]); ([|true; true; true|], [0; 2])]
+```
+
+## 6. Complete rows
+
+`Table.complete_rows_table` returns a new table that keeps only the rows with no missing cell. `rows` and `columns` are both updated; `headers` and `kinds` stay the same. This is the data to fit a model on.
+
+```ocaml
+# let c = Table.complete_rows_table t;;
+
+# Iarray.length c.rows;;
+- : int = 2
+
+# print_endline (Table.table_to_csv c);;
+name,age,score
+Alice,20,85
+Charlie,21,78
+- : unit = ()
+```
+
+Bob's row is dropped because his age is missing. If no row is complete, the result has no rows and `columns` is empty, so check `Iarray.length c.rows` before indexing into `c.columns`.
+
+## 7. Write a CSV
+
+`Table.table_to_csv` gives the table as CSV text. Missing cells are written as empty fields:
+
+```ocaml
+# print_endline (Table.table_to_csv t);;
+name,age,score
+Alice,20,85
+Bob,,92
+Charlie,21,78
+- : unit = ()
+```
+
+`Table.save` writes a table to a file, and `Table.save_csv_string` writes CSV text you already have (from `Table.map_to_csv` or `Bridge.datamap_to_csv`). Both return `Error msg` instead of raising:
+
+```ocaml
+# Table.save "out.csv" t;;
+- : (unit, string) result = Ok ()
+
+# Table.save "no_such_folder/out.csv" t;;
+- : (unit, string) result =
+Error "no_such_folder/out.csv: No such file or directory"
+
+# Table.save_csv_string "filled.csv" (Table.map_to_csv t.headers m2);;
+- : (unit, string) result = Ok ()
+```
+
+`save` ends the file with a newline. `save_csv_string` writes the text exactly as given, so add `^ "\n"` yourself if you want one.
+
+A file written by `save` can be read back with `Table.load`, with one exception: in a one-column table, a missing cell is written as a blank line, and the reader skips blank lines, so that row is lost. A float that is a whole number is written with a trailing dot (`3.0` becomes `3.`), which still loads as a float.
+
+`Table.table_to_string` gives the headers, columns and rows as plain strings, as a tuple:
+
+```ocaml
+# let (headers, columns, rows) = Table.table_to_string t;;
+val headers : string iarray = [|"name"; "age"; "score"|]
+val columns : string iarray iarray =
+  [|[|"Alice"; "Bob"; "Charlie"|]; [|"20"; ""; "21"|]; [|"85"; "92"; "78"|]|]
+val rows : string iarray iarray =
+  [|[|"Alice"; "20"; "85"|]; [|"Bob"; ""; "92"|]; [|"Charlie"; "21"; "78"|]|]
+```
+
+## 8. Bridge: model data to CSV
+
+`Bridge.datamap_to_csv headers dm` turns a `Model.M.datamap` (one list of values per vertex) into CSV text. `headers` are the vertex names to write, in column order.
+
+Add `bridge` to the dune file, next to `model` and `processing`:
+
+```
+(libraries ounit2 model ocamlgraph processing bridge)
+```
+
+Then, as in `src-test/test_model.ml`:
+
+```ocaml
+let csv = Bridge.datamap_to_csv (Iarray.of_list ["X1"; "X2"; "X3"]) true_data in
+Processing.Table.save_csv_string "example1-true_data.csv" csv
+```
+
+The first line of the text is the header names, followed by one line per sample. Every name in `headers` must be a vertex in the datamap, otherwise it raises `Not_found`. The number of rows is taken from the first column.
+
+The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
+
+## 9. Tests and coverage
+
+The tests are in `src-test/processing_tests.ml`. They are run together with the model tests by `src-test/tests.ml`, and read `src-test/data.csv` and `src-test/data_types.csv`.
+
+From the `Project` folder:
+
+```sh
+dune test --instrument-with bisect_ppx_ng
+bisect-ppx-report summary --per-file
+bisect-ppx-report html
+open _coverage/index.html
+```
+
+The summary prints one line per source file; look for `src/processing/processing.ml` and `src/processing/bridge.ml`. The HTML report shows the lines no test reached in red.
+
+Two things to know:
+
+- The name must be `bisect_ppx_ng`. With any other name the tests still pass, but no coverage data is written and the report says `no *.coverage files found`.
+- Run the report right after the instrumented test run. A plain `dune test` in between removes the coverage data.
+
+## 10. Everything you will need
 
 | Function | What it does |
 | --- | --- |
 | `Table.load path` | read and type a CSV: `Ok t` or `Error msg` |
-| `Table.extract_table r` | get `t` out of `Ok t`, raise on `Error` (for utop) |
+| `Table.extract_table r` | get `t` out of `Ok t`, raise on `Error` (for utop and tests) |
 | `Table.column_types t` | the inferred type of each column, as text |
-| `Table.save path t` | write `t` back to a CSV, column names only in the header |
+| `Table.complete_rows_table t` | a new table with only the rows that have no missing cell |
+| `Table.table_to_csv t` | the table as CSV text, missing cells as empty fields |
+| `Table.table_to_string t` | `(headers, columns, rows)` with every cell as a string |
+| `Table.save path t` | write `t` to a CSV file: `Ok ()` or `Error msg` |
+| `Table.save_csv_string path s` | write CSV text `s` to a file: `Ok ()` or `Error msg` |
 | `Table.table_to_pos_map t` | every cell in a `Table.PosMap`, keyed by `(row, column)` |
 | `Table.missing_cells m` | the `(row, column)` of every missing cell in a `PosMap` |
 | `Table.map_to_csv t.headers m` | a `PosMap` back to CSV text, with the given header names |
 | `Cell.is_present c` | `false` if the cell is `None` |
+| `Cell.is_missing s` | `true` if the text `s` counts as missing (empty, `NA`, `N/A`, `null`) |
 | `Cell.to_string c` | the value as text, `""` if missing |
+| `Csv.read_columns path` | the raw text of a CSV: `Ok (headers, columns)` or `Error msg`, no typing |
 | `Grouping.present_mask t.rows` | the R mask for every row |
 | `Grouping.mapping_of_table t` | row numbers for each mask |
+| `Grouping.mapping_of_path path` | load a file and group its rows by mask: `Ok map` or `Error msg` |
+| `Bridge.datamap_to_csv headers dm` | a `Model.M.datamap` as CSV text, columns in the order of `headers` |
