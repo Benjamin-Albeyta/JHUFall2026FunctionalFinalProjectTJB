@@ -17,7 +17,7 @@
 (rule
  (target (dir "_bisect"))
  (alias runtest)
- (deps data.csv data_types.csv verticies_test.csv edges_test.csv bad_edges_test.csv)
+ (deps data_bad_shapes.csv empty.csv data.csv data_types.csv all_missing.csv missing_line.csv data_types_bad.csv verticies_test.csv edges_test.csv bad_edges_test.csv)
  (action
   (setenv BISECT_FILE "_bisect/bisect"
     (progn

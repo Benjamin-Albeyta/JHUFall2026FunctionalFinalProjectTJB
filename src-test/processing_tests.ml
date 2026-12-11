@@ -74,16 +74,21 @@ let test11 _ =
 let test12 _ = 
   let t = Table.load "data_types.csv" |> Table.extract_table in
   let m = Table.table_to_pos_map t in
-
   let complete_t = Table.complete_rows_table t in
   let (_, _, rows) = Table.table_to_string complete_t in
   assert_equal (Table.map_to_csv t.headers m) (Table.table_to_csv t);
   assert_equal (Ok ()) (Table.save "data_types_saved.csv" t);
   assert_equal (Ok ()) (Table.save_csv_string "data_types_saved.csv" (Table.table_to_csv t));
-  assert_equal ("21") (Iarray.get (Iarray.get rows 1) 1)
+  assert_equal ("21") (Iarray.get (Iarray.get rows 0) 1);
+  assert_equal false (Cell.is_present (Iarray.get (Iarray.get t.rows 1) 1));
+  assert_equal false (Cell.is_present (Iarray.get (Iarray.get t.rows 1) 3));
+  assert_equal (Table.column_types complete_t) (Iarray.of_list ["string"; "int"; "int"; "bool"; "float"])
 
-
-
+let test13 _ =
+  assert_equal (Table.load "all_missing.csv") (Error "column \"age\": all values are missing"); 
+  assert_equal (Table.load "data_types_bad.csv") (Error "column \"score\": value \"7.8\" cannot be parsed as int");
+  assert_equal (Table.load "empty.csv") (Error "Empty CSV, No Header");
+  assert_equal (Table.load "data_bad_shapes.csv") (Error "line 5: expected 5 fields")
 
 let series =
   "Student tests" >::: [ "csv test" >:: test1;
@@ -97,6 +102,7 @@ let series =
                          "grouping test" >:: test9;
                          "bindings test" >:: test10;
                          "column test" >:: test11;
+                         "all missing test" >:: test13;
                          "save test" >:: test12;]
 (* 
                         
