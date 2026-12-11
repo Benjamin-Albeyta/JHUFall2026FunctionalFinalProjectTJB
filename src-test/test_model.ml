@@ -167,13 +167,13 @@ let test_main_pipeline _ =
     |> List.fold_left (fun acc x -> if x > acc then x else acc ) 0.0
   in
     Vmap.mapi (fun v true_p -> max_diff (Vmap.find v impute_fitted_dgp) true_p) true_dgp *)
-  
+
 let series =
   "Student tests" >::: [
     "vertex test" >:: test_vertices
     ; "edge test" >:: test_edges
     ; "invalid edge test" >:: test_invalid_edges_csv
-    ; "read cell test from table" >:: test_main_pipeline
+    ; "test main pipeline" >:: test_main_pipeline
   ]
 
 (* let () = run_test_tt_main series *)
