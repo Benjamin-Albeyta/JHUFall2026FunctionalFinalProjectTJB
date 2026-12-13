@@ -14,13 +14,16 @@ val ( let* ) :
 (* The let* operator for the Result monad *)
 
 module Cell : sig
-  type t =
-    | IntCell of int option
-    | FloatCell of float option
-    | BoolCell of bool option
-    | StringCell of string option
-(* Cell types *)
-  
+  (* Cell types *)
+  type datum =
+    | IntCell of int
+    | StringCell of string
+    | BoolCell of bool
+    | FloatCell of float
+
+  type t = datum option
+  (* A cell can contain a value of any of the four types, or be missing. Same type as in Model *)
+
   type kind = Int | Float | Bool | String
   (* The type of a column in the table *)
 

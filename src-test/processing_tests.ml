@@ -25,34 +25,33 @@ let test3 _ =
 
 let cell r c = Iarray.get (Iarray.get table.rows r) c
 let test4 _ =
-  let expected_cell = Cell.StringCell (Some "Bob") in
+  let expected_cell = Some (Cell.StringCell "Bob") in
   assert_equal expected_cell (cell 1 0);
-  let expected_cell2 = Cell.IntCell (Some 92) in
+  let expected_cell2 = Some (Cell.IntCell 92) in
   assert_equal expected_cell2 (cell 1 2)    
 
 let test5 _ =
   let cell = Table.PosMap.find (1, 0) map in
-  let expected_cell = Cell.StringCell (Some "Bob") in
+  let expected_cell = Some (Cell.StringCell "Bob") in
   assert_equal expected_cell cell;
   let cell2 = Table.PosMap.find (1, 2) map in
-  let expected_cell2 = Cell.IntCell (Some 92) in
+  let expected_cell2 = Some (Cell.IntCell 92) in
   assert_equal expected_cell2 cell2
 
 let test6 _ = 
   let missing_cell = [(1, 1)] in
   assert_equal (Table.missing_cells map) missing_cell
 
-let map2 = Table.PosMap.add (1, 1) (Cell.IntCell (Some 95)) map
+let map2 = Table.PosMap.add (1, 1) (Some (Cell.IntCell 95)) map
 let test7 _ = 
   let missing_cell = [] in
   assert_equal (Table.missing_cells map2) missing_cell
 
-let int_of_cell = function Cell.IntCell v -> v | _ -> None
+let int_opt_of_cell = function Some (Cell.IntCell v) -> Some v | _ -> None
 let test8 _ = 
-  assert_equal (Some 20) (int_of_cell (cell 0 1));
-  assert_equal (Some 92) (int_of_cell (cell 1 2));
-  assert_equal None (int_of_cell (cell 1 1))
-
+  assert_equal (Some 20) (int_opt_of_cell (cell 0 1));
+  assert_equal (Some 92) (int_opt_of_cell (cell 1 2));
+  assert_equal None (int_opt_of_cell (cell 1 1))
 
 let test9 _ =
   let key_grouping = Iarray.get (Grouping.present_mask table.rows) 0 in

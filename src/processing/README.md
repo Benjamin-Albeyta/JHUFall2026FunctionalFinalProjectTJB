@@ -18,12 +18,13 @@ Charlie,21,78
 
 A missing value is an empty field, `NA`, `N/A` or `null`, in any letter case.
 
-All four types in one file (`src-test/data_types.csv`):
+All four types in one file (`src-test/data_types.csv`). It also has a blank line and every way of writing a missing value:
 
 ```csv
 name,age,score,student,gpa
-Alice,20,85,true,3.1
-Bob,NA,92,NA,NA
+,20,85,true,3.1
+
+Bob,NA,n/a,,null
 Charlie,21,78,false,3.2
 ```
 
@@ -72,14 +73,14 @@ The outputs in sections 3 to 7 are exact `utop` output on the `data.csv` above, 
 
 # t.rows;;
 - : Cell.t iarray iarray =
-[|[|Cell.StringCell (Some "Alice"); Cell.IntCell (Some 20);
-    Cell.IntCell (Some 85)|];
-  [|Cell.StringCell (Some "Bob"); Cell.IntCell None; Cell.IntCell (Some 92)|];
-  [|Cell.StringCell (Some "Charlie"); Cell.IntCell (Some 21);
-    Cell.IntCell (Some 78)|]|]
+[|[|Some (Cell.StringCell "Alice"); Some (Cell.IntCell 20);
+    Some (Cell.IntCell 85)|];
+  [|Some (Cell.StringCell "Bob"); None; Some (Cell.IntCell 92)|];
+  [|Some (Cell.StringCell "Charlie"); Some (Cell.IntCell 21);
+    Some (Cell.IntCell 78)|]|]
 ```
 
-`t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the inferred types.
+A cell is `Some` value, or `None` if the value is missing (Bob's age). `t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the inferred types.
 
 A file that does not exist:
 
@@ -98,15 +99,15 @@ Float and bool columns, from `src-test/data_types.csv`:
 
 # Iarray.get t2.rows 2;;
 - : Cell.t iarray =
-[|Cell.StringCell (Some "Charlie"); Cell.IntCell (Some 21);
-  Cell.IntCell (Some 78); Cell.BoolCell (Some false);
-  Cell.FloatCell (Some 3.2)|]
+[|Some (Cell.StringCell "Charlie"); Some (Cell.IntCell 21);
+  Some (Cell.IntCell 78); Some (Cell.BoolCell false);
+  Some (Cell.FloatCell 3.2)|]
 
 # Iarray.get t2.rows 1;;
-- : Cell.t iarray =
-[|Cell.StringCell (Some "Bob"); Cell.IntCell None; Cell.IntCell (Some 92);
-  Cell.BoolCell None; Cell.FloatCell None|]
+- : Cell.t iarray = [|Some (Cell.StringCell "Bob"); None; None; None; None|]
 ```
+
+The blank line is skipped, so Bob is row 1. A missing cell is `None` in every column; the column's type is in `t2.kinds`, not in the cell.
 
 ## 4. Read a cell (X)
 
@@ -117,11 +118,11 @@ Pick the row first, then the column. Both start at 0, and the header line is not
 val cell : int -> int -> Cell.t = <fun>
 
 # cell 0 1;;
-- : Cell.t = Cell.IntCell (Some 20)
+- : Cell.t = Some (Cell.IntCell 20)
 # cell 1 1;;
-- : Cell.t = Cell.IntCell None
+- : Cell.t = None
 # cell 2 0;;
-- : Cell.t = Cell.StringCell (Some "Charlie")
+- : Cell.t = Some (Cell.StringCell "Charlie")
 ```
 
 To look up many cells by position, `Table.table_to_pos_map` puts every cell in a `Map` keyed by `(row, column)`:
@@ -131,16 +132,18 @@ To look up many cells by position, `Table.table_to_pos_map` puts every cell in a
 val m : Cell.t Table.PosMap.t = <abstr>
 
 # Table.PosMap.find (0, 1) m;;
-- : Cell.t = Cell.IntCell (Some 20)
+- : Cell.t = Some (Cell.IntCell 20)
 # Table.PosMap.find (1, 1) m;;
-- : Cell.t = Cell.IntCell None
+- : Cell.t = None
+# Table.PosMap.find_opt (1, 1) m;;
+- : Cell.t option = Some None
 # Table.PosMap.find_opt (5, 0) m;;
 - : Cell.t option = None
 # Table.PosMap.cardinal m;;
 - : int = 9
 ```
 
-Missing cells are in the map too, as `None` cells, so `cardinal` is always rows × columns. `find_opt` returns `None` only for a position outside the table.
+Missing cells are in the map too, as `None`, so `cardinal` is always rows × columns. With `find_opt`, a missing cell is `Some None`, and `None` alone means the position is outside the table.
 
 `Table.missing_cells` lists the `(row, column)` of every missing cell, in order:
 
@@ -154,7 +157,7 @@ Here `(1, 1)` is Bob's age.
 To fill a cell, `PosMap.add` the same position with a new cell. It returns a new map and leaves `m` unchanged. `Table.map_to_csv` then turns the map back into CSV text. The map has no column names, so pass them in with `t.headers`:
 
 ```ocaml
-# let m2 = Table.PosMap.add (1, 1) (Cell.IntCell (Some 22)) m;;
+# let m2 = Table.PosMap.add (1, 1) (Some (Cell.IntCell 22)) m;;
 val m2 : Cell.t Table.PosMap.t = <abstr>
 
 # Table.missing_cells m2;;
@@ -180,21 +183,25 @@ val col_index : string -> int option = <fun>
 - : int option = Some 2
 ```
 
-A cell holds a value of its column's type, or `None` if the value is missing:
+A cell is `Some` value of its column's type, or `None` if the value is missing:
 
 ```ocaml
-type Cell.t =
-  | IntCell of int option
-  | FloatCell of float option
-  | BoolCell of bool option
-  | StringCell of string option
+type Cell.datum =
+  | IntCell of int
+  | StringCell of string
+  | BoolCell of bool
+  | FloatCell of float
+
+type Cell.t = Cell.datum option
 ```
+
+`Cell.datum` is the same type as `Model.datum`, so the model can use a cell as it is (see section 8).
 
 To get the value out, match on the cell:
 
 ```ocaml
-# let int_of_cell = function Cell.IntCell v -> v | _ -> None;;
-val int_of_cell : Cell.t -> int option = <fun>
+# let int_of_cell = function Some (Cell.IntCell v) -> Some v | _ -> None;;
+val int_of_cell : Cell.datum option -> int option = <fun>
 
 # int_of_cell (cell 0 1);;
 - : int option = Some 20
@@ -310,9 +317,17 @@ The first line of the text is the header names, followed by one line per sample.
 
 The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
 
+Going the other way, from a loaded table to the model, needs no bridge function. `Model.datum` is `Processing.Cell.datum`, so each cell is already a `Model.datum option`. Only the iarray has to become a list, as in `src-test/test_model.ml`:
+
+```ocaml
+let t = Processing.Table.extract_table (Processing.Table.load "example1-missing_data.csv")
+let columns = Iarray.map Iarray.to_list t.columns
+(* columns : Model.datum option list iarray, one list per column *)
+```
+
 ## 9. Tests and coverage
 
-The tests are in `src-test/processing_tests.ml`. They are run together with the model tests by `src-test/tests.ml`, and read `src-test/data.csv` and `src-test/data_types.csv`.
+The tests are in `src-test/processing_tests.ml`. They are run together with the model tests by `src-test/tests.ml`, and read CSV files in `src-test`: `data.csv`, `data_types.csv`, and four files that each make `Table.load` fail (`all_missing.csv`, `data_types_bad.csv`, `empty.csv`, `data_bad_shapes.csv`).
 
 From the `Project` folder:
 

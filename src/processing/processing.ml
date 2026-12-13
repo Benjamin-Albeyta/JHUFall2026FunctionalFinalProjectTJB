@@ -17,13 +17,17 @@ end
 let ( let* ) = ResultM.bind
 
 module Cell = struct
-  (* Created a type for a cell, 4 different kinds in this type, each with option. 
-  This way, either iarray or list can take this in as a type even with different kinds.*)
-  type t = 
-    | IntCell of int option
-    | FloatCell of float option
-    | BoolCell of bool option
-    | StringCell of string option
+  (* A cell can contain a value of any of the four types, or be missing. Same type as in Model*)
+  type datum =
+    | IntCell of int
+    | StringCell of string
+    | BoolCell of bool
+    | FloatCell of float
+
+
+
+  type t = datum option
+
   (* If value is missing in a cell, return true *)
   let is_missing s =
     match String.lowercase_ascii (String.trim s) with
@@ -31,16 +35,9 @@ module Cell = struct
     | _ -> false
   (* For mapping of bool list, check if Cell is None or not, None means False *)
   let is_present = function
-    | IntCell None | FloatCell None | BoolCell None | StringCell None -> false
+    | None -> false
     | _ -> true
   
-
-  (* Passes in two functions: wrap function to wrap with cell type kind and 
-  another to convert from string to type opt to immutable array *)
-  let parse wrap f col =
-    Iarray.of_list (List.map (fun s -> wrap (if is_missing s then None else f s)) col)
-
-
   type kind = Int | Float | Bool | String
 
   let kind_to_string = function
@@ -58,9 +55,12 @@ module Cell = struct
     match List.find_opt (fun s -> not (is_missing s)) col with
     | None -> Error (Printf.sprintf "column %S: all values are missing" name)
     | Some s -> Ok (kind_of_value s)
+  
+  (* Passes in two functions: wrap function to wrap with cell type kind and 
+  another to convert from string to type opt to immutable array *)
+  let parse wrap f col =
+    Iarray.of_list (List.map (fun s -> if is_missing s then None else Option.bind (f s) wrap) col)
 
-
-      
   (* Parse a column as a specific type *)
   let parse_as kind name col = 
     (* Check if any value in the column cannot be parsed as the specified kind *)
@@ -71,18 +71,18 @@ module Cell = struct
     in
     (* Parse the column as the specified kind *)
     match kind with
-    | Int -> check_and_parse (fun v -> IntCell v) int_of_string_opt
-    | Float -> check_and_parse (fun v -> FloatCell v) float_of_string_opt
-    | Bool -> check_and_parse (fun v -> BoolCell v) bool_of_string_opt
-    | String -> check_and_parse (fun v -> StringCell v) (fun s -> Some s)
+    | Int -> check_and_parse (fun i -> Some (IntCell i)) int_of_string_opt
+    | Float -> check_and_parse (fun f -> Some (FloatCell f)) float_of_string_opt
+    | Bool -> check_and_parse (fun b -> Some (BoolCell b)) bool_of_string_opt
+    | String -> check_and_parse (fun s -> Some (StringCell s)) (fun s -> Some s)
 
   (* in Cell to _string*)
   let to_string = function
-    | IntCell (Some n) -> string_of_int n
-    | FloatCell (Some f) -> string_of_float f
-    | BoolCell (Some b) -> string_of_bool b
-    | StringCell (Some s) -> s
-    | IntCell None | FloatCell None | BoolCell None | StringCell None -> ""
+    | Some IntCell n -> string_of_int n
+    | Some FloatCell f -> string_of_float f
+    | Some BoolCell b -> string_of_bool b
+    | Some StringCell s -> s
+    | None -> ""
 end
 
 module Csv = struct
@@ -212,9 +212,6 @@ module Table = struct
     let row_lines = List.init nrows row_line in
     String.concat "\n" (header_line :: row_lines)
 
-
-
-
   let save_csv_string (path : string) (csv_string : string) =
     try
       Out_channel.with_open_text path (fun oc ->
@@ -224,7 +221,6 @@ module Table = struct
   
   let save (path : string) (t : t) =
     save_csv_string path (table_to_csv t ^ "\n")
-
 
   (* Convert table to a string representation *)
   let table_to_string (t : t) = 
@@ -250,7 +246,6 @@ module Table = struct
     in
     {table with rows; columns = rows_of_columns rows}
  
-
 end
 
 module Grouping = struct

@@ -118,22 +118,10 @@ let test_main_pipeline _ =
   let missing_data = Table.extract_table @@ Table.load "example1-missing_data.csv" in
   let complete_data = Table.complete_rows_table missing_data in
   let convert columns =
-    let missing_datatype_convert cell : M.datum option =
-      match cell with
-      | Cell.IntCell (Some x) -> Some (IntCell x)
-      | Cell.IntCell None -> None
-      | Cell.StringCell (Some x) -> Some (StringCell x)
-      | Cell.StringCell None -> None
-      | Cell.FloatCell (Some x) -> Some (FloatCell x)
-      | Cell.FloatCell None -> None
-      | Cell.BoolCell (Some x) -> Some (BoolCell x)
-      | Cell.BoolCell None -> None
-    in
     let missing_mask col =
       List.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
     in
-    let columns' = columns |> Iarray.map
-      (fun ls -> Iarray.map (fun x -> missing_datatype_convert x) ls |> Iarray.to_list)
+    let columns' = Iarray.map Iarray.to_list columns
     in
     let df = Vmap.empty
       |> Vmap.add "X1" (Iarray.get columns' 0)
