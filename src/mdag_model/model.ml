@@ -70,9 +70,9 @@ module type GRAPHICAL_MODEL = sig
   module Topo : module type of Graph.Topological.Make(G)
 
   type datum = Datum.t
-  type data = datum list
+  type data = datum iarray
   type datamap = data Vmap.t
-  type dataopt = (datum option) list
+  type dataopt = (datum option) iarray
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
@@ -82,13 +82,13 @@ module type GRAPHICAL_MODEL = sig
     string ->
     (G.t, string) result
             
-  module DatumList : sig
+  module DatumIarray : sig
     type t = data
     val compare : t -> t -> int
   end
 
   module P : module type of Pmf.Make(Datum)
-  module CP : module type of Cpmf.Make(DatumList)(Datum)
+  module CP : module type of Cpmf.Make(DatumIarray)(Datum)
 
   type dist = Prob of P.t | CondProb of CP.t
   type t = dist Vmap.t
@@ -125,9 +125,9 @@ module MakeDagModel : MAKEDAGMODEL = functor
   module Topo = Graph.Topological.Make(G)
 
   type datum = Datum.t
-  type data = datum list
+  type data = datum iarray
   type datamap = data Vmap.t
-  type dataopt = (datum option) list
+  type dataopt = (datum option) iarray
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
@@ -199,13 +199,13 @@ module MakeDagModel : MAKEDAGMODEL = functor
             Ok g
 
 
-  module DatumList = struct
+  module DatumIarray = struct
     type t = data
-    let compare a b = List.compare Datum.compare a b
+    let compare a b = Iarray.compare Datum.compare a b
   end
 
   module P = Pmf.Make(Datum)
-  module CP = Cpmf.Make(DatumList)(Datum)
+  module CP = Cpmf.Make(DatumIarray)(Datum)
 
   type dist = Prob of P.t | CondProb of CP.t
   type t = dist Vmap.t
@@ -220,11 +220,13 @@ module MakeDagModel : MAKEDAGMODEL = functor
     | None -> StringCell "NA"
 
   let dataoptmap_to_datamap (df : dataopt_map) : datamap =
-    Vmap.map (fun ls -> List.map datumopt_to_datum ls) df
+    Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
 
+  (* List *)
   let get_vertices (g : G.t) = Topo.fold (fun v acc -> v :: acc) g []
   (* Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
 
+  (* List *)
   let cartesian_prod (lb : 'a list) (lla : 'a list list)  =
     (** Given a list [a1;...;ai] and a list of lists [[b1;...;bj]; [c1;...;ck]; ...],
     return the list of their Cartesian products [lb x lla], i.e.,
@@ -234,8 +236,8 @@ module MakeDagModel : MAKEDAGMODEL = functor
     *)
     List.map (fun la -> List.map (fun b -> b :: la) lb) lla |> List.flatten
 
-  let cols_to_rows (column_list : 'a list list) : 'a list list =
-    (**
+  let cols_to_rows (column_iarr : 'a iarray iarray) : 'a iarray iarray =
+    (* *
       A data table [tb] can be viewed in two ways
       1. A list of [column], where each [column] is itself a list of value, ['a list].
       2. A list of [row], where each [row] is itself a list of value, ['a list].
@@ -245,15 +247,15 @@ module MakeDagModel : MAKEDAGMODEL = functor
       Example: if [tb] is [[1;2;3]; [4;5;6]] then
         [cols_to_rows tb] is [[1;4]; [2;5]; [3;6]].
     *)
-    match List.rev column_list with
-    | [] -> []
-    | hd :: [] -> List.map (fun a -> [a]) hd
-    | hd :: tl ->
-      List.fold_left (fun acc_rows next_col ->
-        List.map2 (fun a b -> a :: b) next_col acc_rows
-      ) (List.map (fun a -> [a]) hd) tl
+    let nrows =
+      if Iarray.length column_iarr = 0 then 0
+      else Iarray.length (Iarray.get column_iarr 0)
+    in
+    Iarray.init nrows 
+      (fun i -> Iarray.map 
+        (fun col -> Iarray.get col i) column_iarr)
 
-  let to_list_find (v_ls : vertex list) (df : 'a list Vmap.t) : 'a list list =
+  let to_list_find (v_ls : vertex list) (df : 'a iarray Vmap.t) : 'a iarray iarray =
     (** Given a map [df] from keys to columns of values, a list of keys [v_ls],
     [to_list_find [v1;v4;v3] df] first finds the columns of values bound to those keys,
     e.g., [col1;col4;col3]. Then, with the assumption that these columns have equal
@@ -261,41 +263,49 @@ module MakeDagModel : MAKEDAGMODEL = functor
     *)
     List.fold_right
       (fun v acc -> try (Vmap.find v df) :: acc with Not_found -> acc) v_ls []
+    |> Iarray.of_list
     |> cols_to_rows
 
-  let binary_filter (mask : bool list) (ls : 'a list) : 'a list =
+  let binary_filter (mask : bool iarray) (iarr : 'a iarray) : 'a iarray =
     (** Given a list [ls] and a boolean list [mask] of equal length, return a new
     list by picking elements of [ls] associated with [true] value in [mask] *)
-    if (List.length ls) != (List.length mask) then []   (* error *)
+    if Iarray.length iarr <> Iarray.length mask then Iarray.of_list []   (* error *)
     else
-      List.combine ls mask
+      Iarray.combine iarr mask
+      |> Iarray.to_list
       |> List.filter (fun (_, boo) -> boo) |> List.map (fun (a, boo) -> a)
+      |> Iarray.of_list
 
-  let substitute (mask : bool list) (ls : 'a list) (sub : 'a list) : 'a list =
+  let substitute (mask : bool iarray) (iarr : 'a iarray) (sub : 'a iarray) : 'a iarray =
     (** Filtering elements of [ls] corresponding to [mask] being true,
     then replace these elements with elements of [sub] *)
-    if (List.length ls) != (List.length mask) then []   (* error *)
+    if (Iarray.length iarr) <> (Iarray.length mask) then Iarray.of_list []   (* error *)
     else
       let module SecretIntMap = Map.Make(Int) in
-      let ids = List.mapi (fun id _ -> id) ls in
-      let ls_map = SecretIntMap.of_list (List.combine ids ls)
-      and mask_map = SecretIntMap.of_list (List.combine ids mask) in
+      let ls_map = SecretIntMap.of_seq (Iarray.to_seqi iarr) 
+      and mask_map = SecretIntMap.of_seq (Iarray.to_seqi mask) in
       let replaced_ids = mask_map |> SecretIntMap.filter (fun id boo -> boo)
-        |> SecretIntMap.to_list |> List.map (fun (id, _) -> id) in
-      let sub_map = SecretIntMap.of_list (List.combine replaced_ids sub) in
-      SecretIntMap.union (fun id l s -> Some s) ls_map sub_map
-      |> SecretIntMap.to_list |> List.map (fun (_, a) -> a)
+        |> SecretIntMap.to_seq |> Seq.map fst |> Iarray.of_seq in
+      let sub_map = SecretIntMap.of_seq (Iarray.to_seq(Iarray.combine replaced_ids sub)) in
+      SecretIntMap.union (fun _ _ s -> Some s) ls_map sub_map
+      |> SecretIntMap.to_seq |> Seq.map snd |> Iarray.of_seq
   
-  let unwrap_opt_2darray (error : 'a) (lls : ('a option) list list) : 'a list list =
-    lls |> List.map (fun r -> r |> List.map (fun a_opt ->
-      match a_opt with Some a -> a | None -> error
-    ))
+  let unwrap_opt_2darray (error : 'a) (lls : ('a option) iarray iarray) : 'a iarray iarray =
+    lls 
+    |> Iarray.map 
+        (fun r -> r 
+                  |> Iarray.map (fun a_opt ->
+                                  match a_opt with 
+                                  | Some a -> a 
+                                  | None -> error
+                                )
+        )
   
   let make_missing (pair_XR : (vertex * vertex) list) (din : datamap) : dataopt_map =
     (** Given *)
     let make_missing ((x, r) : vertex * vertex) : dataopt =
-      List.combine (Vmap.find x din) (Vmap.find r din)
-      |> List.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
+      Iarray.combine (Vmap.find x din) (Vmap.find r din)
+      |> Iarray.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
     in
     List.fold_left (fun acc (x, r) -> Vmap.add x (make_missing (x, r)) acc)
     Vmap.empty pair_XR
@@ -306,11 +316,12 @@ module MakeDagModel : MAKEDAGMODEL = functor
      Vmap.add v states dict
 
   let get_binary_state_dict (g : G.t) : datamap =
-    let mathcal = [IntCell 0; IntCell 1] in
+    let mathcal = Iarray.of_list [IntCell 0; IntCell 1] in
     G.fold_vertex (fun v acc -> Vmap.add v mathcal acc) g Vmap.empty
 
   let get_state_dict (df : datamap) : datamap =
-    df |> Vmap.map (fun values -> List.sort_uniq Datum.compare values)
+    df |> Vmap.map (fun values -> 
+        Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values)))
 
   let get_zero_dgp (g : G.t) : t =
     let vertices = get_vertices g in
@@ -330,13 +341,17 @@ module MakeDagModel : MAKEDAGMODEL = functor
       and parents of "X1" is ["X2"; "X3"], then this function returns a mapping
       with binding "X1" -> [["a";4]; ["a";5]; ["b";4]; ["b";5]; ["c";4]; ["c";5]]
       *)
-      let s = List.map (fun pa -> Vmap.find pa sdict) pa_ls in
-      match List.rev s with
-      | [] -> []
-      | hd :: [] -> (List.map (fun value -> [value]) hd)
-      | hd :: tl ->
-        List.fold_left (fun acc l -> cartesian_prod l acc)
-          (List.map (fun value -> [value]) hd) tl
+      let s = List.map (fun pa -> Iarray.to_list (Vmap.find pa sdict)) pa_ls in
+      begin
+        match List.rev s with
+        | [] -> []
+        | hd :: [] -> List.map (fun value -> [value]) hd
+        | hd :: tl ->
+          List.fold_left (fun acc l -> cartesian_prod l acc)
+            (List.map (fun value -> [value]) hd) tl
+      end
+      |> List.map Iarray.of_list
+      
     in
     let pa_state_dict : data list Vmap.t =
       Vmap.map (fun pa_ls -> get_parent_states pa_ls) parent_dict
@@ -348,7 +363,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
           CondProb (CP.create_random pa_states v_states)
         )
       | _, _ -> None
-    ) pa_state_dict sdict
+    ) pa_state_dict (Vmap.map Iarray.to_list sdict)
 
   let fit_complete_case (df : datamap) (g : G.t) : t =
     (* df is a map from vertex to column *)
@@ -357,11 +372,11 @@ module MakeDagModel : MAKEDAGMODEL = functor
       let pa = G.succ g v in
       if List.is_empty pa then
         let df_v = Vmap.find v df in
-        Prob (P.fit df_v)
+        Prob (P.fit (Iarray.to_list df_v))
       else
         let df_v = Vmap.find v df
         and df_pa = to_list_find pa df in
-        CondProb (CP.fit (List.combine df_pa df_v))
+        CondProb (CP.fit (List.combine (Iarray.to_list df_pa) (Iarray.to_list df_v)))
     in
     List.fold_left (fun acc v -> Vmap.add v (fit_v v) acc) Vmap.empty vertices
 
@@ -395,9 +410,9 @@ module MakeDagModel : MAKEDAGMODEL = functor
       | CondProb f' ->
         let pa = G.succ g v in
         let ls_of_data_rows = to_list_find pa datamap_in in
-        List.map (fun row -> CP.sample row 1 f' |> List.hd) ls_of_data_rows
+        List.map (fun row -> CP.sample row 1 f' |> List.hd) (Iarray.to_list ls_of_data_rows)   
     in
-    Vmap.add v new_col datamap_in
+    Vmap.add v (Iarray.of_list new_col) datamap_in
 
   let sample (n : int) (g : G.t) (dgp : t) : datamap =
     (** sample involves folding according to the topological order of the graph *)
@@ -427,25 +442,29 @@ module MakeDagModel : MAKEDAGMODEL = functor
         let col_v = Vmap.find v df in
         let mfilter (cell : datum option) =
           match cell with Some _ -> false | None -> true in
-        let mmask = List.map mfilter col_v in
+        let mmask = Iarray.map mfilter col_v in
           (** a binary column where 1 means V is missing and 0 means V has value *)
         let f = Vmap.find v dgp in
         let imputed_values =
           begin
             match f with
             | Prob f' ->
-              P.sample (List.length @@ List.filter (fun boo -> boo) mmask) f'
-            (* V does not have a parent -> Sample [n] sample fron p(V),
+              Iarray.of_list(
+                P.sample 
+                  (Iarray.fold_left 
+                    (fun acc missing -> if missing then acc + 1 else acc) 0 mmask) f'
+              )
+                  (* V does not have a parent -> Sample [n] sample fron p(V),
             where [n] is the number of cell in column of V with missing values *)
             | CondProb f' ->
               let pa_ls = G.succ g v in
-              let r_list =
+              let r_iarr =
                 to_list_find pa_ls df |> binary_filter mmask
                 |> unwrap_opt_2darray (StringCell "Unwrap error with impute_V")
               in
-              List.map (fun r -> CP.sample r 1 f' |> List.hd) r_list
+             Iarray.map (fun r -> CP.sample r 1 f' |> List.hd) r_iarr
           end
-          |> List.map (fun r -> Some r)   (* Return to option *)
+          |> Iarray.map (fun r -> Some r)   (* Return to option *)
         in
         let new_col = substitute mmask col_v imputed_values in
         Vmap.add v new_col df
@@ -454,13 +473,16 @@ module MakeDagModel : MAKEDAGMODEL = functor
     let to_impute_vertices =
       get_vertices g
       |> List.filter (fun v -> Vmap.mem v din)    (* variable must be in [din] *)
-      |> List.filter (fun v -> Vmap.find v din |> List.exists (fun a -> a == None))
+      |> List.filter (fun v -> Iarray.to_list (Vmap.find v din) |> List.exists (fun a -> a == None))
       (* variable must have missing value *)
     in
     List.fold_left (fun acc v -> impute_V v acc) din to_impute_vertices
-    |> Vmap.map (fun dopt -> dopt |> List.map (fun d ->
-      match d with Some d -> d | None -> (StringCell "Unwrap error with impute")
-    ))
+    |> Vmap.map 
+      (fun dopt -> dopt |> Iarray.map (fun d ->
+        match d with 
+        | Some d -> d 
+        | None -> (StringCell "Unwrap error with impute")
+      ))
 
 end
 

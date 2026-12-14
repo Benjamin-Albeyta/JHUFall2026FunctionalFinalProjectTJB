@@ -298,7 +298,7 @@ val rows : string iarray iarray =
 
 ## 8. Bridge: model data to CSV
 
-`Bridge.datamap_to_csv headers dm` turns a `Model.M.datamap` (one list of values per vertex) into CSV text. `headers` are the vertex names to write, in column order.
+`Bridge.datamap_to_csv headers dm` turns a `Model.M.datamap` (one `datum iarray` of values per vertex) into CSV text. `headers` are the vertex names to write, in column order.
 
 Add `bridge` to the dune file, next to `model` and `processing`:
 
@@ -317,12 +317,15 @@ The first line of the text is the header names, followed by one line per sample.
 
 The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
 
-Going the other way, from a loaded table to the model, needs no bridge function. `Model.datum` is `Processing.Cell.datum`, so each cell is already a `Model.datum option`. Only the iarray has to become a list, as in `src-test/test_model.ml`:
+Going the other way, from a loaded table to the model, needs no bridge function and no conversion. `Model.datum` is `Processing.Cell.datum`, and `Model.data` is a `datum iarray`, so each column of `t.columns` is already a `Model.dataopt` (a `datum option iarray`). It only has to be put in a map under its column name, as `src-test/test_model.ml` does for `X1`, `X2` and `X3`:
 
 ```ocaml
 let t = Processing.Table.extract_table (Processing.Table.load "example1-missing_data.csv")
-let columns = Iarray.map Iarray.to_list t.columns
-(* columns : Model.datum option list iarray, one list per column *)
+
+let missing_data : Model.M.dataopt_map =
+  Seq.fold_left
+    (fun acc (i, header) -> Model.M.Vmap.add header (Iarray.get t.columns i) acc)
+    Model.M.Vmap.empty (Iarray.to_seqi t.headers)
 ```
 
 ## 9. Tests and coverage

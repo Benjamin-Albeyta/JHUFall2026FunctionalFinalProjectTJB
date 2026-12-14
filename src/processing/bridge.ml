@@ -1,5 +1,5 @@
 let datamap_to_csv (headers : string iarray) dm =
-  let cols = Iarray.map (fun header -> Iarray.of_list (Model.M.Vmap.find header dm)) headers in
+  let cols = Iarray.map (fun header -> Model.M.Vmap.find header dm) headers in
   let nrows = if Iarray.length cols = 0 then 0 else Iarray.length (Iarray.get cols 0) in
   let header_line = String.concat "," (Iarray.to_list headers) in
   let row_line r = 

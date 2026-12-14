@@ -32,9 +32,9 @@ module type GRAPHICAL_MODEL = sig
   module Topo : module type of Graph.Topological.Make(G)
 
   type datum = Datum.t
-  type data = datum list
+  type data = datum iarray
   type datamap = data Vmap.t
-  type dataopt = (datum option) list
+  type dataopt = (datum option) iarray
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
@@ -44,13 +44,13 @@ module type GRAPHICAL_MODEL = sig
     string ->
     (G.t, string) result
 
-  module DatumList : sig
+  module DatumIarray : sig
     type t = data
     val compare : t -> t -> int
   end
 
   module P : module type of Pmf.Make(Datum)
-  module CP : module type of Cpmf.Make(DatumList)(Datum)
+  module CP : module type of Cpmf.Make(DatumIarray)(Datum)
 
   type dist = Prob of P.t | CondProb of CP.t
   type t = dist Vmap.t

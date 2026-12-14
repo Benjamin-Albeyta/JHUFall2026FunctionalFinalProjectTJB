@@ -63,10 +63,10 @@ module P = Model.M.P
 
 let test_main_pipeline _ =
   (* 1. Define the possible values each variable can take *)
-  let x1cal = [IntCell 0; IntCell 1; IntCell 2]
-  and x2cal = [StringCell "hi"; StringCell "hello"; StringCell "hola"]
-  and x3cal = [FloatCell 0.3; FloatCell 0.4; FloatCell 1.9]
-  and rcal = [BoolCell true; BoolCell false] in
+  let x1cal = Iarray.of_list [IntCell 0; IntCell 1; IntCell 2]
+  and x2cal = Iarray.of_list [StringCell "hi"; StringCell "hello"; StringCell "hola"]
+  and x3cal = Iarray.of_list [FloatCell 0.3; FloatCell 0.4; FloatCell 1.9]
+  and rcal = Iarray.of_list [BoolCell true; BoolCell false] in
   let state_dict =
     M.empty_datamap
     |> M.assign_state_dict "X1" x1cal |> M.assign_state_dict "X2" x2cal
@@ -119,14 +119,12 @@ let test_main_pipeline _ =
   let complete_data = Table.complete_rows_table missing_data in
   let convert columns =
     let missing_mask col =
-      List.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
-    in
-    let columns' = Iarray.map Iarray.to_list columns
+      Iarray.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
     in
     let df = Vmap.empty
-      |> Vmap.add "X1" (Iarray.get columns' 0)
-      |> Vmap.add "X2" (Iarray.get columns' 1)
-      |> Vmap.add "X3" (Iarray.get columns' 2)
+      |> Vmap.add "X1" (Iarray.get columns 0)
+      |> Vmap.add "X2" (Iarray.get columns 1)
+      |> Vmap.add "X3" (Iarray.get columns 2)
     in
       df |> Vmap.add "R1" (Vmap.find "X1" df |> missing_mask)
          |> Vmap.add "R2" (Vmap.find "X2" df |> missing_mask)
