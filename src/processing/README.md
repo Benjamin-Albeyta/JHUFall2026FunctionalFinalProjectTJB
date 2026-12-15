@@ -3,7 +3,7 @@
 This folder holds two libraries:
 
 - `processing` reads a CSV file into a typed table, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R.
-- `bridge` turns the model's data (`Model.M.datamap`) into CSV text. It is a separate library because it needs both `processing` and `model`, and `model` already depends on `processing`.
+- `bridge` connects CSV files and the model. It builds the model's graph from CSV files (`Bridge.csvs_to_graph`) and turns the model's data (`Model.M.datamap`) into CSV text (`Bridge.datamap_to_csv`). It is a separate library because it needs both `processing` and `model`, and `model` already depends on `processing`, only for the shared `Cell.datum` type. `Model` does no file reading or writing itself.
 
 ## 1. CSV format
 
@@ -296,7 +296,22 @@ val rows : string iarray iarray =
   [|[|"Alice"; "20"; "85"|]; [|"Bob"; ""; "92"|]; [|"Charlie"; "21"; "78"|]|]
 ```
 
-## 8. Bridge: model data to CSV
+## 8. Bridge: CSV and the model
+
+### Load the graph
+
+`Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` builds the model's graph (`Model.M.G.t`) from two CSV files. The first column of the vertex file lists the vertices. The first two columns of the edge file are the source and destination of each directed edge. Empty cells (as in `Cell.is_missing`) are skipped, and a vertex that only appears in the edge file is added too. `vertex_of_string` turns each text cell into a vertex; the model's vertices are strings, so pass `(fun s -> s)`:
+
+```ocaml
+let g =
+  match Bridge.csvs_to_graph (fun s -> s) "verticies_test.csv" "edges_test.csv" with
+  | Ok g -> g
+  | Error msg -> failwith msg
+```
+
+It returns `Error msg` if a file cannot be read, the vertex file has no column, the edge file has fewer than two columns, or the two edge columns have different lengths. `src-test/bad_edges_test.csv`, an edge file with only one column, is an example of the second-to-last case.
+
+### Save the data
 
 `Bridge.datamap_to_csv headers dm` turns a `Model.M.datamap` (one `datum iarray` of values per vertex) into CSV text. `headers` are the vertex names to write, in column order.
 
@@ -370,4 +385,5 @@ Two things to know:
 | `Grouping.present_mask t.rows` | the R mask for every row |
 | `Grouping.mapping_of_table t` | row numbers for each mask |
 | `Grouping.mapping_of_path path` | load a file and group its rows by mask: `Ok map` or `Error msg` |
+| `Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` | the model's graph from a vertex CSV and an edge CSV: `Ok g` or `Error msg` |
 | `Bridge.datamap_to_csv headers dm` | a `Model.M.datamap` as CSV text, columns in the order of `headers` |

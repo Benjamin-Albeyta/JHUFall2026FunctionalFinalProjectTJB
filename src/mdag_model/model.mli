@@ -38,12 +38,6 @@ module type GRAPHICAL_MODEL = sig
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
 
-  val csvs_to_graph :
-    (string -> vertex) ->
-    string ->
-    string ->
-    (G.t, string) result
-
   module DatumIarray : sig
     type t = data
     val compare : t -> t -> int

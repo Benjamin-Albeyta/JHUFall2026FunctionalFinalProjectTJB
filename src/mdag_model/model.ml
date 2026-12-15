@@ -75,12 +75,6 @@ module type GRAPHICAL_MODEL = sig
   type dataopt = (datum option) iarray
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
-
-  val csvs_to_graph :
-    (string -> vertex) ->
-    string ->
-    string ->
-    (G.t, string) result
             
   module DatumIarray : sig
     type t = data
@@ -130,74 +124,6 @@ module MakeDagModel : MAKEDAGMODEL = functor
   type dataopt = (datum option) iarray
   type dataopt_map = dataopt Vmap.t
   type vertex = V.t
-
-  (*New Addition*)
-  
-  let csvs_to_graph vertex_of_string vertex_path edge_path =
-
-    (* Read the first column of the vertex CSV. *)
-    let read_vertices path =
-      match Processing.Csv.read_columns path with
-      | Error msg -> Error msg
-      | Ok (_, vertices :: _) ->
-          Ok (
-            List.filter_map (fun v ->
-              if Processing.Cell.is_missing v then
-                None
-              else
-                Some (vertex_of_string v)
-            ) vertices
-          )
-      | Ok _ -> Error "Vertex CSV must contain at least one column"
-    in
-
-    (* Read the first two columns of the edge CSV. *)
-    let read_edges path =
-      match Processing.Csv.read_columns path with
-      | Error msg -> Error msg
-      | Ok (_, src :: dst :: _) ->
-          if List.length src <> List.length dst then
-            Error "Edge CSV columns have different lengths"
-          else
-            Ok (
-              List.filter_map (fun (a, b) ->
-                if Processing.Cell.is_missing a ||
-                   Processing.Cell.is_missing b then
-                  None
-                else
-                  Some (vertex_of_string a, vertex_of_string b)
-              ) (List.combine src dst)
-            )
-      | Ok _ -> Error "Edge CSV must contain at least two columns"
-    in
-
-    (* Read both files and construct the graph. *)
-    match read_vertices vertex_path with
-    | Error msg -> Error msg
-    | Ok vertices ->
-        match read_edges edge_path with
-        | Error msg -> Error msg
-        | Ok edges ->
-            let g = G.create () in
-
-            (* Add all explicitly listed vertices. *)
-            List.iter (G.add_vertex g) vertices;
-
-            (* Add the directed edges. *)
-            List.iter (fun (src, dst) ->
-
-              (* Ensure both endpoints exist. *)
-              if not (G.mem_vertex g src) then
-                G.add_vertex g src;
-
-              if not (G.mem_vertex g dst) then
-                G.add_vertex g dst;
-
-              G.add_edge g src dst
-            ) edges;
-
-            Ok g
-
 
   module DatumIarray = struct
     type t = data
@@ -491,7 +417,7 @@ module M = MakeDagModel(Datum)(G.V)
 
 (*
 let g =
-  match M.csvs_to_graph
+  match Bridge.csvs_to_graph
     (fun s -> s)
     "path/to/vertices.csv" (*Completely random locations for hypothetical where file paths should be*)
     "path/to/edges.csv"

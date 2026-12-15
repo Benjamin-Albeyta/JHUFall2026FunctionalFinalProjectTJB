@@ -2,7 +2,7 @@ open OUnit2
 
 (* Import the graph from the CSV files. *)
 let load_graph () =
-  match Model.M.csvs_to_graph
+  match Bridge.csvs_to_graph
     (fun s -> s)
     "verticies_test.csv"
     "edges_test.csv"
@@ -45,7 +45,7 @@ let test_edges _ =
 
 
 let test_invalid_edges_csv _ =
-  match Model.M.csvs_to_graph
+  match Bridge.csvs_to_graph
     (fun s -> s)
     "verticies_test.csv"
     "bad_edges_test.csv"

@@ -1,11 +1,11 @@
-(* Basic Module Signature *)
+(** Basic Module Signature *)
 module type BASIC = sig
   type 'a m
   val bind : 'a m -> ('a -> 'b m) -> 'b m
   val return : 'a -> 'a m
 end
 
-(* Monad with bind and return for the Result type*)
+(** Monad with bind and return for the Result type*)
 module ResultM : BASIC with type 'a m = ('a, string) result = struct 
   type 'a m = ('a, string) result
   let bind m f = 
@@ -16,6 +16,8 @@ module ResultM : BASIC with type 'a m = ('a, string) result = struct
 end
 let ( let* ) = ResultM.bind
 
+
+
 module Cell = struct
   (* A cell can contain a value of any of the four types, or be missing. Same type as in Model*)
   type datum =
@@ -23,48 +25,53 @@ module Cell = struct
     | StringCell of string
     | BoolCell of bool
     | FloatCell of float
-
-
-
+    
   type t = datum option
 
-  (* If value is missing in a cell, return true *)
-  let is_missing s =
+  (** If value is missing in a cell, return true *)
+  let is_missing (s : string) : bool =
     match String.lowercase_ascii (String.trim s) with
     | "" | "na" | "n/a" | "null" -> true
     | _ -> false
-  (* For mapping of bool list, check if Cell is None or not, None means False *)
-  let is_present = function
+
+  (** For mapping of bool list, check if Cell is None or not, None means False *)
+  let is_present (c : t) : bool =
+    match c with
     | None -> false
     | _ -> true
   
   type kind = Int | Float | Bool | String
 
-  let kind_to_string = function
-  | Int -> "int" | Float -> "float" | Bool -> "bool" | String -> "string"
+  let kind_to_string (k : kind) : string = 
+    match k with
+    | Int -> "int"
+    | Float -> "float"
+    | Bool -> "bool"
+    | String -> "string"  
+
   
-  (* "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
-  let kind_of_value s = 
+  (** "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
+  let kind_of_value (s : string) : kind = 
     if Option.is_some (int_of_string_opt s) then Int
     else if Option.is_some (float_of_string_opt s) then Float
     else if Option.is_some (bool_of_string_opt s) then Bool
     else String
 
-  (* Infer a column's kind from its first non-missing value *)
-  let infer_kind name col =
+  (** Infer a column's kind from its first non-missing value *)
+  let infer_kind (name : string) (col : string list) : (kind, string) result =
     match List.find_opt (fun s -> not (is_missing s)) col with
     | None -> Error (Printf.sprintf "column %S: all values are missing" name)
     | Some s -> Ok (kind_of_value s)
   
-  (* Passes in two functions: wrap function to wrap with cell type kind and 
+  (** Passes in two functions: wrap function to wrap with cell type kind and 
   another to convert from string to type opt to immutable array *)
-  let parse wrap f col =
+  let parse (wrap : 'a -> datum option) (f : string -> 'a option) (col : string list) : t iarray =
     Iarray.of_list (List.map (fun s -> if is_missing s then None else Option.bind (f s) wrap) col)
 
-  (* Parse a column as a specific type *)
-  let parse_as kind name col = 
-    (* Check if any value in the column cannot be parsed as the specified kind *)
-    let check_and_parse wrap f = 
+  (** Parse a column as a specific type *)
+  let parse_as (kind : kind) (name : string) (col : string list) : (t iarray, string) result = 
+    (** Check if any value in the column cannot be parsed as the specified kind *)
+    let check_and_parse wrap f : (t iarray, string) result = 
       match List.find_opt (fun s -> not (is_missing s) && Option.is_none (f s)) col with
       | Some s -> Error (Printf.sprintf "column %S: value %S cannot be parsed as %s" name s (kind_to_string kind))
       | None -> Ok (parse wrap f col)
@@ -76,8 +83,9 @@ module Cell = struct
     | Bool -> check_and_parse (fun b -> Some (BoolCell b)) bool_of_string_opt
     | String -> check_and_parse (fun s -> Some (StringCell s)) (fun s -> Some s)
 
-  (* in Cell to _string*)
-  let to_string = function
+  (** Convert a datum option to a string *)
+  let to_string (dopt : datum option) : string = 
+    match dopt with
     | Some IntCell n -> string_of_int n
     | Some FloatCell f -> string_of_float f
     | Some BoolCell b -> string_of_bool b
@@ -85,11 +93,13 @@ module Cell = struct
     | None -> ""
 end
 
+type grid = Cell.t iarray iarray
+
 module Csv = struct
-  (* Split a CSV line on commas and trim each field *)
-  let split line = List.map String.trim (String.split_on_char ',' line)
-  (* Collect columns called from read_columns. Returns Error when a row's field count differs from the number of columns*)
-  let rec collect_columns ic ncols lineno cols =
+  (** Split a CSV line on commas and trim each field *)
+  let split (line : string) : string list = List.map String.trim (String.split_on_char ',' line)
+  (** Collect columns called from read_columns. Returns Error when a row's field count differs from the number of columns*)
+  let rec collect_columns (ic : In_channel.t) (ncols : int) (lineno : int) (cols : string list list) : (string list list, string) result =
     match In_channel.input_line ic with
     | None -> Ok (List.map List.rev cols)
     | Some "" -> collect_columns ic ncols (lineno + 1) cols
@@ -100,8 +110,8 @@ module Csv = struct
       else
         collect_columns ic ncols (lineno + 1)
           (List.map2 (fun col field -> field :: col) cols fields)
-  (* Returns Ok (headers, columns), or Error when the file is empty or cannot be opened *)
-  let read_columns path =
+  (** Returns Ok (headers, columns), or Error when the file is empty or cannot be opened *)
+  let read_columns (path : string) : (string list * string list list, string) result =
     try
       In_channel.with_open_text path (fun ic ->
         match In_channel.input_line ic with
@@ -122,18 +132,19 @@ end
 module Table = struct
   type t = {
     headers : string iarray;
-    columns : Cell.t iarray iarray;
-    rows : Cell.t iarray iarray;
+    columns : grid;
+    rows : grid;
     kinds : Cell.kind iarray;
   }
 
-  (* Map keyed by (row index, column index) *)
+  (** Map keyed by (row index, column index) *)
   module PosMap = Map.Make (struct
     type t = int * int
     let compare = compare
   end)
 
-  let table_to_pos_map (t : t) =
+  (** Convert a table to a position map *)
+  let table_to_pos_map (t : t) : Cell.t PosMap.t =
     Seq.fold_left
       (fun acc (i, row) ->
         Seq.fold_left
@@ -141,13 +152,14 @@ module Table = struct
           acc (Iarray.to_seqi row)) 
     PosMap.empty (Iarray.to_seqi t.rows)
 
-  let missing_cells m = 
+  (** Find all positions in the map that have missing cells *)
+  let missing_cells (m : Cell.t PosMap.t) : PosMap.key list = 
     PosMap.filter (fun _ cell -> not (Cell.is_present cell)) m 
     |> PosMap.bindings
     |> List.map fst
   
-  (* Apply a numbered step to each column, stopping at the first error *)
-  let get_columns f cols=
+  (** Apply a numbered step to each column, stopping at the first error *)
+  let get_columns (f : int -> 'a -> 'b ResultM.m) (cols : 'a list) : 'b list ResultM.m =
     ResultM.bind  
       ((List.fold_left 
         (fun acc col -> 
@@ -159,8 +171,8 @@ module Table = struct
       (ResultM.return ([], 0)) cols)
       (fun (ys, _) -> ResultM.return (List.rev ys))
   
-  (* Transpose columns in iarray *)
-  let rows_of_columns cols =
+  (** Transpose columns in iarray *)
+  let rows_of_columns (cols : grid) : grid =
     let nrows = 
       if Iarray.length cols = 0 
         then 0
@@ -170,8 +182,8 @@ module Table = struct
       (fun i -> Iarray.map 
         (fun col -> Iarray.get col i) cols)
 
-  (* Load table of typed headers, columns, and rows *)
-  let load path = 
+  (** Load table of typed headers, columns, and rows *)
+  let load (path : string) : t ResultM.m =
     (* Check if read_columns return Ok or Error *)
     let* (names, cols) = Csv.read_columns path in
     (* Infer each column's type from its first non-missing value *)
@@ -185,8 +197,8 @@ module Table = struct
     ResultM.return {headers = Iarray.of_list names; kinds = Iarray.of_list kinds; 
                     columns; rows = rows_of_columns columns}
 
-  (* Convert table to CSV string *)
-  let table_to_csv (t : t) = 
+  (** Convert table to CSV string *)
+  let table_to_csv (t : t) : string = 
     let header_line =
       String.concat ","
         (Iarray.to_list t.headers) 
@@ -201,7 +213,8 @@ module Table = struct
     in
     String.concat "\n" (header_line :: row_lines)
   
-  let map_to_csv (headers : string iarray) (m : Cell.t PosMap.t) = 
+  (** Convert a position map to a CSV string *)
+  let map_to_csv (headers : string iarray) (m : Cell.t PosMap.t) : string = 
     let ncols = Iarray.length headers in
     let nrows = if ncols = 0 then 0 else PosMap.cardinal m / ncols in
     let header_line = String.concat "," (Iarray.to_list headers) in
@@ -212,7 +225,8 @@ module Table = struct
     let row_lines = List.init nrows row_line in
     String.concat "\n" (header_line :: row_lines)
 
-  let save_csv_string (path : string) (csv_string : string) =
+  (** Save a CSV string to a file *)
+  let save_csv_string (path : string) (csv_string : string) : unit ResultM.m =
     try
       Out_channel.with_open_text path (fun oc ->
         Out_channel.output_string oc csv_string;
@@ -222,22 +236,24 @@ module Table = struct
   let save (path : string) (t : t) =
     save_csv_string path (table_to_csv t ^ "\n")
 
-  (* Convert table to a string representation *)
-  let table_to_string (t : t) = 
+
+  (** Convert table to a string representation *)
+  let table_to_string (t : t) : (string iarray * string iarray iarray * string iarray iarray) = 
      ( t.headers,
       Iarray.map (Iarray.map Cell.to_string) t.columns,
       Iarray.map (Iarray.map Cell.to_string) t.rows )
   
-  (* Extract table from result *)
-  let extract_table result_table =
+  (** Extract table from result *)
+  let extract_table (result_table : t ResultM.m) : t =
     match result_table with
     | Ok t -> t
     | Error e -> failwith e
 
-  (* Get the types of the columns in the table *)
-  let column_types (t : t) = Iarray.map Cell.kind_to_string t.kinds
 
-  let complete_rows_table table =  
+  (** Get the types of the columns in the table *)
+  let column_types (t : t) : string iarray = Iarray.map Cell.kind_to_string t.kinds
+
+  let complete_rows_table (table : t) : t =  
     let rows = 
       table.rows
       |> Iarray.to_list
@@ -257,10 +273,10 @@ module Grouping = struct
 
   (* Return a mask of the same shape as the input, where each element is true if the corresponding cell is present, 
   and false otherwise. *)
-  let present_mask rows = Iarray.map (Iarray.map Cell.is_present) rows  
+  let present_mask (rows : grid) : bool iarray iarray = Iarray.map (Iarray.map Cell.is_present) rows  
 
-  (* Group rows by a key *)
-  let group_by_key keys = 
+  (** Group rows by a key *)
+  let group_by_key (keys : bool iarray iarray) : int list BoolArrayMap.t = 
     let _, groups = 
       Iarray.fold_left 
         (fun (i, m) key -> 
@@ -273,10 +289,11 @@ module Grouping = struct
     in
     BoolArrayMap.map List.rev groups
 
-  (* Group rows by a key *)
-  let mapping_of_table (t : Table.t) = group_by_key (present_mask t.rows)
-  (* Create a mapping from a file path *)
-  let mapping_of_path path = 
+
+  (** Group rows by a key *)
+  let mapping_of_table (t : Table.t): int list BoolArrayMap.t = group_by_key (present_mask t.rows)
+  (** Create a mapping from a file path *)
+  let mapping_of_path (path : string): int list BoolArrayMap.t ResultM.m = 
     let* table = Table.load path in
     ResultM.return (mapping_of_table table)
 end
