@@ -58,6 +58,8 @@ match Processing.Table.load "data.csv" with
 
 `Table.load` returns `Error msg` instead of raising, for example when the file does not exist, a column has no values at all, or a later value doesn't match the type inferred from the first one (a column starting `1` and later holding `2.5` is an error).
 
+Problems with outside data (a missing or malformed file) come back as `Error msg`. A call that can never work, such as writing a map with the wrong number of cells, raises `Invalid_argument` instead. The functions that can do this say so below and in `processing.mli`.
+
 The outputs in sections 3 to 7 are exact `utop` output on the `data.csv` above, started from the `Project` folder. With `#use`, leave out the `Processing.` prefix.
 
 ```ocaml
@@ -71,8 +73,8 @@ The outputs in sections 3 to 7 are exact `utop` output on the `data.csv` above, 
 # Table.column_types t;;
 - : string iarray = [|"string"; "int"; "int"|]
 
-# t.rows;;
-- : Cell.t iarray iarray =
+# Table.rows t;;
+- : grid =
 [|[|Some (Cell.StringCell "Alice"); Some (Cell.IntCell 20);
     Some (Cell.IntCell 85)|];
   [|Some (Cell.StringCell "Bob"); None; Some (Cell.IntCell 92)|];
@@ -80,7 +82,7 @@ The outputs in sections 3 to 7 are exact `utop` output on the `data.csv` above, 
     Some (Cell.IntCell 78)|]|]
 ```
 
-A cell is `Some` value, or `None` if the value is missing (Bob's age). `t.columns` holds the same cells, one array per column instead of per row. `t.kinds` holds the inferred types.
+A cell is `Some` value, or `None` if the value is missing (Bob's age). A table stores its cells once, in `t.columns`, one array per column. `Table.rows t` builds the same cells as one array per row (it is a copy made on each call), `Table.cell t r c` reads one cell, and `Table.nrows t` is the number of rows. `t.kinds` holds the inferred types.
 
 A file that does not exist:
 
@@ -97,13 +99,13 @@ Float and bool columns, from `src-test/data_types.csv`:
 # Table.column_types t2;;
 - : string iarray = [|"string"; "int"; "int"; "bool"; "float"|]
 
-# Iarray.get t2.rows 2;;
+# Iarray.get (Table.rows t2) 2;;
 - : Cell.t iarray =
 [|Some (Cell.StringCell "Charlie"); Some (Cell.IntCell 21);
   Some (Cell.IntCell 78); Some (Cell.BoolCell false);
   Some (Cell.FloatCell 3.2)|]
 
-# Iarray.get t2.rows 1;;
+# Iarray.get (Table.rows t2) 1;;
 - : Cell.t iarray = [|Some (Cell.StringCell "Bob"); None; None; None; None|]
 ```
 
@@ -114,7 +116,7 @@ The blank line is skipped, so Bob is row 1. A missing cell is `None` in every co
 Pick the row first, then the column. Both start at 0, and the header line is not a row.
 
 ```ocaml
-# let cell r c = Iarray.get (Iarray.get t.rows r) c;;
+# let cell r c = Table.cell t r c;;
 val cell : int -> int -> Cell.t = <fun>
 
 # cell 0 1;;
@@ -171,7 +173,7 @@ Charlie,21,78
 - : unit = ()
 ```
 
-Use a cell of the column's type (`t.kinds`), here `IntCell` for `age`. Cells still missing are written as empty fields, as in `Bob,,92`. `map_to_csv` expects every `(row, column)` to be in the map, as it is for a map from `table_to_pos_map`, and raises `Not_found` otherwise.
+Use a cell of the column's type (`t.kinds`), here `IntCell` for `age`. Cells still missing are written as empty fields, as in `Bob,,92`. `map_to_csv` expects every `(row, column)` to be in the map, as it is for a map from `table_to_pos_map`. It raises `Invalid_argument` if the number of cells is not a multiple of the number of headers, and `Not_found` if the count fits but a `(row, column)` is missing.
 
 To use a column name instead of a number:
 
@@ -214,7 +216,7 @@ val int_of_cell : Cell.datum option -> int option = <fun>
 `Grouping.present_mask` gives one `bool` per cell: `true` if the value is there, `false` if it is missing.
 
 ```ocaml
-# Grouping.present_mask t.rows;;
+# Grouping.present_mask (Table.rows t);;
 - : bool iarray iarray =
 [|[|true; true; true|]; [|true; false; true|]; [|true; true; true|]|]
 ```
@@ -237,12 +239,12 @@ Ok [([|true; false; true|], [1]); ([|true; true; true|], [0; 2])]
 
 ## 6. Complete rows
 
-`Table.complete_rows_table` returns a new table that keeps only the rows with no missing cell. `rows` and `columns` are both updated; `headers` and `kinds` stay the same. This is the data to fit a model on.
+`Table.complete_rows_table` returns a new table that keeps only the rows with no missing cell. Only `columns` changes (each column loses the dropped rows); `headers` and `kinds` stay the same. This is the data to fit a model on.
 
 ```ocaml
 # let c = Table.complete_rows_table t;;
 
-# Iarray.length c.rows;;
+# Table.nrows c;;
 - : int = 2
 
 # print_endline (Table.table_to_csv c);;
@@ -252,7 +254,7 @@ Charlie,21,78
 - : unit = ()
 ```
 
-Bob's row is dropped because his age is missing. If no row is complete, the result has no rows and `columns` is empty, so check `Iarray.length c.rows` before indexing into `c.columns`.
+Bob's row is dropped because his age is missing. If no row is complete, `complete_rows_table` raises `Invalid_argument`, because there would be nothing to fit a model on.
 
 ## 7. Write a CSV
 
@@ -309,7 +311,7 @@ let g =
   | Error msg -> failwith msg
 ```
 
-It returns `Error msg` if a file cannot be read, the vertex file has no column, the edge file has fewer than two columns, or the two edge columns have different lengths. `src-test/bad_edges_test.csv`, an edge file with only one column, is an example of the second-to-last case.
+It returns `Error msg` if a file cannot be read or is empty, or if the edge file has fewer than two columns. `src-test/bad_edges_test.csv`, an edge file with only one column, is an example of the last case. The columns of a CSV file always have the same length, and every file with a header has at least one column, so there are no errors for those.
 
 ### Save the data
 
@@ -328,7 +330,7 @@ let csv = Bridge.datamap_to_csv (Iarray.of_list ["X1"; "X2"; "X3"]) true_data in
 Processing.Table.save_csv_string "example1-true_data.csv" csv
 ```
 
-The first line of the text is the header names, followed by one line per sample. Every name in `headers` must be a vertex in the datamap, otherwise it raises `Not_found`. The number of rows is taken from the first column.
+The first line of the text is the header names, followed by one line per sample. Every name in `headers` must be a vertex in the datamap, and all those columns must have the same length. Otherwise it raises `Invalid_argument`. The number of rows is the length of the columns.
 
 The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
 
@@ -368,22 +370,25 @@ Two things to know:
 | Function | What it does |
 | --- | --- |
 | `Table.load path` | read and type a CSV: `Ok t` or `Error msg` |
-| `Table.extract_table r` | get `t` out of `Ok t`, raise on `Error` (for utop and tests) |
+| `Table.extract_table r` | get `t` out of `Ok t`, raise `Invalid_argument` on `Error` (for utop and tests) |
+| `Table.rows t` | the cells as one array per row, built from `t.columns` |
+| `Table.cell t r c` | the cell in row `r` and column `c` (both start at 0) |
+| `Table.nrows t` | the number of rows |
 | `Table.column_types t` | the inferred type of each column, as text |
-| `Table.complete_rows_table t` | a new table with only the rows that have no missing cell |
+| `Table.complete_rows_table t` | a new table with only the rows that have no missing cell; `Invalid_argument` if there are none |
 | `Table.table_to_csv t` | the table as CSV text, missing cells as empty fields |
 | `Table.table_to_string t` | `(headers, columns, rows)` with every cell as a string |
 | `Table.save path t` | write `t` to a CSV file: `Ok ()` or `Error msg` |
 | `Table.save_csv_string path s` | write CSV text `s` to a file: `Ok ()` or `Error msg` |
 | `Table.table_to_pos_map t` | every cell in a `Table.PosMap`, keyed by `(row, column)` |
 | `Table.missing_cells m` | the `(row, column)` of every missing cell in a `PosMap` |
-| `Table.map_to_csv t.headers m` | a `PosMap` back to CSV text, with the given header names |
+| `Table.map_to_csv t.headers m` | a `PosMap` back to CSV text, with the given header names; `Invalid_argument` if the cell count does not fit the headers |
 | `Cell.is_present c` | `false` if the cell is `None` |
 | `Cell.is_missing s` | `true` if the text `s` counts as missing (empty, `NA`, `N/A`, `null`) |
 | `Cell.to_string c` | the value as text, `""` if missing |
 | `Csv.read_columns path` | the raw text of a CSV: `Ok (headers, columns)` or `Error msg`, no typing |
-| `Grouping.present_mask t.rows` | the R mask for every row |
+| `Grouping.present_mask (Table.rows t)` | the R mask for every row |
 | `Grouping.mapping_of_table t` | row numbers for each mask |
 | `Grouping.mapping_of_path path` | load a file and group its rows by mask: `Ok map` or `Error msg` |
 | `Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` | the model's graph from a vertex CSV and an edge CSV: `Ok g` or `Error msg` |
-| `Bridge.datamap_to_csv headers dm` | a `Model.M.datamap` as CSV text, columns in the order of `headers` |
+| `Bridge.datamap_to_csv headers dm` | a `Model.M.datamap` as CSV text, columns in the order of `headers`; `Invalid_argument` if a header is not in `dm` or the columns differ in length |

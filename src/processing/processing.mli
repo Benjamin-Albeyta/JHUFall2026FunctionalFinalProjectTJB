@@ -55,15 +55,25 @@ module Csv : sig
   val read_columns :
     string -> (string list * string list list, string) result
 end
+
 (** Table operations *)
 module Table : sig
-  (** A table with headers, columns, rows, and column types, record *)
+  
+  (** A table with headers, columns, and column types, record *)
   type t = {
     headers : string iarray;
     columns : Cell.t iarray iarray;
-    rows : Cell.t iarray iarray;
     kinds : Cell.kind iarray;
   }
+  (** Get a number or rows from a table *)
+  val nrows : t -> int
+
+  (** Get a cell from a table using row and column indices *)
+  val cell : t -> int -> int -> Cell.t
+
+  (** Get the rows of a table as an iarray of iarrays *)
+  val rows : t -> Cell.t iarray iarray
+
   (** A map from positions (row, column) to cells *)
   module PosMap : Map.S with type key = int * int
 
@@ -83,7 +93,8 @@ module Table : sig
   (** [table_to_csv table] Convert a table to a CSV string *)
   val table_to_csv : t -> string
 
-  (** [map_to_csv headers pos_map] Convert a position map to a CSV string *)
+  (** [map_to_csv headers pos_map] Convert a position map to a CSV string.
+    Raises [Invalid_argument] if the number of cells in [pos_map] is not a multiple of the number of [headers]. Raises [Not_found] if a position is missing.*)
   val map_to_csv : string iarray -> Cell.t PosMap.t -> string
 
   (** [save filename table] Save a table to a CSV file *)
@@ -96,13 +107,14 @@ module Table : sig
   val table_to_string :
     t -> string iarray * string iarray iarray * string iarray iarray
  
-  (** [extract_table result] Extract a table from a result, raising an error if the result is an error *)  
+  (** [extract_table result] Extract a table from a result. Raises [Invalid_argument] if the result is an error *)  
   val extract_table : (t, string) result -> t
 
   (** [column_types table] Get the column types of a table as a string array *)
   val column_types : t -> string iarray
 
-  (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells). At least, one row is complete. *)
+  (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells).
+    Raises [Invalid_argument] if no row is complete. *)
   val complete_rows_table : t -> t
   
 end

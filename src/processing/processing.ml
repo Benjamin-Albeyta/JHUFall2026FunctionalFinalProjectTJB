@@ -8,7 +8,7 @@ end
 (** Monad with bind and return for the Result type*)
 module ResultM : BASIC with type 'a m = ('a, string) result = struct 
   type 'a m = ('a, string) result
-  let bind m f = 
+  let bind (m : 'a m) (f : 'a -> 'b m) : 'b m = 
     match m with
     | Error m -> Error m
     | Ok x -> f x 
@@ -70,7 +70,7 @@ module Cell = struct
 
   (** Parse a column as a specific type *)
   let parse_as (kind : kind) (name : string) (col : string list) : (t iarray, string) result = 
-    (** Check if any value in the column cannot be parsed as the specified kind *)
+    (* Check if any value in the column cannot be parsed as the specified kind *)
     let check_and_parse wrap f : (t iarray, string) result = 
       match List.find_opt (fun s -> not (is_missing s) && Option.is_none (f s)) col with
       | Some s -> Error (Printf.sprintf "column %S: value %S cannot be parsed as %s" name s (kind_to_string kind))
@@ -96,8 +96,10 @@ end
 type grid = Cell.t iarray iarray
 
 module Csv = struct
+
   (** Split a CSV line on commas and trim each field *)
   let split (line : string) : string list = List.map String.trim (String.split_on_char ',' line)
+  
   (** Collect columns called from read_columns. Returns Error when a row's field count differs from the number of columns*)
   let rec collect_columns (ic : In_channel.t) (ncols : int) (lineno : int) (cols : string list list) : (string list list, string) result =
     match In_channel.input_line ic with
@@ -110,6 +112,7 @@ module Csv = struct
       else
         collect_columns ic ncols (lineno + 1)
           (List.map2 (fun col field -> field :: col) cols fields)
+
   (** Returns Ok (headers, columns), or Error when the file is empty or cannot be opened *)
   let read_columns (path : string) : (string list * string list list, string) result =
     try
@@ -133,9 +136,21 @@ module Table = struct
   type t = {
     headers : string iarray;
     columns : grid;
-    rows : grid;
     kinds : Cell.kind iarray;
   }
+
+  (** Number of rows: the length of any column  *)
+  let nrows (t : t) : int = 
+    if Iarray.length t.columns = 0 then 0 else Iarray.length (Iarray.get t.columns 0)
+
+  (** Get a cell from the table in row [row] and column [col] *)
+  let cell (t : t) (row : int) (col : int) : Cell.t =
+    Iarray.get (Iarray.get t.columns col) row
+
+  (** Convert columns to rows in iarray *)
+  let rows (t : t) : grid = 
+    let nrows = nrows t in
+    Iarray.init nrows (fun i -> Iarray.map (fun col -> Iarray.get col i) t.columns)
 
   (** Map keyed by (row index, column index) *)
   module PosMap = Map.Make (struct
@@ -146,11 +161,11 @@ module Table = struct
   (** Convert a table to a position map *)
   let table_to_pos_map (t : t) : Cell.t PosMap.t =
     Seq.fold_left
-      (fun acc (i, row) ->
+      (fun acc (j, col) ->
         Seq.fold_left
-          (fun acc (j, cell) -> PosMap.add (i, j) cell acc)
-          acc (Iarray.to_seqi row)) 
-    PosMap.empty (Iarray.to_seqi t.rows)
+          (fun acc (i, cell) -> PosMap.add (i, j) cell acc)
+          acc (Iarray.to_seqi col)) 
+    PosMap.empty (Iarray.to_seqi t.columns)
 
   (** Find all positions in the map that have missing cells *)
   let missing_cells (m : Cell.t PosMap.t) : PosMap.key list = 
@@ -171,8 +186,8 @@ module Table = struct
       (ResultM.return ([], 0)) cols)
       (fun (ys, _) -> ResultM.return (List.rev ys))
   
-  (** Transpose columns in iarray *)
-  let rows_of_columns (cols : grid) : grid =
+  (** Transpose columns or rows in iarray *)
+  let transpose_grid (cols : grid) : grid =
     let nrows = 
       if Iarray.length cols = 0 
         then 0
@@ -195,7 +210,7 @@ module Table = struct
     (* Convert typed columns to immutable array and rows *)
     let columns = Iarray.of_list typed_cols in
     ResultM.return {headers = Iarray.of_list names; kinds = Iarray.of_list kinds; 
-                    columns; rows = rows_of_columns columns}
+                    columns}
 
   (** Convert table to CSV string *)
   let table_to_csv (t : t) : string = 
@@ -209,16 +224,18 @@ module Table = struct
         (Iarray.map (fun row -> String.concat "," 
           (Iarray.to_list 
             (Iarray.map Cell.to_string row))) 
-        t.rows)
+        (rows t))
     in
     String.concat "\n" (header_line :: row_lines)
   
   (** Convert a position map to a CSV string *)
   let map_to_csv (headers : string iarray) (m : Cell.t PosMap.t) : string = 
     let ncols = Iarray.length headers in
+    if ncols > 0 && PosMap.cardinal m mod ncols <> 0 
+      then invalid_arg "Position map does not have a complete set of rows";
     let nrows = if ncols = 0 then 0 else PosMap.cardinal m / ncols in
     let header_line = String.concat "," (Iarray.to_list headers) in
-    let row_line r = 
+    let row_line r : string = 
       String.concat ","
         (List.init ncols (fun c -> Cell.to_string (PosMap.find (r, c) m)))
     in
@@ -233,7 +250,7 @@ module Table = struct
         Ok ())
     with Sys_error msg -> Error msg
   
-  let save (path : string) (t : t) =
+  let save (path : string) (t : t) : unit ResultM.m =
     save_csv_string path (table_to_csv t ^ "\n")
 
 
@@ -241,26 +258,28 @@ module Table = struct
   let table_to_string (t : t) : (string iarray * string iarray iarray * string iarray iarray) = 
      ( t.headers,
       Iarray.map (Iarray.map Cell.to_string) t.columns,
-      Iarray.map (Iarray.map Cell.to_string) t.rows )
+      Iarray.map (Iarray.map Cell.to_string) (rows t))
   
   (** Extract table from result *)
   let extract_table (result_table : t ResultM.m) : t =
     match result_table with
     | Ok t -> t
-    | Error e -> failwith e
-
+    | Error e -> invalid_arg ("Table.extract_table: " ^ e)
 
   (** Get the types of the columns in the table *)
   let column_types (t : t) : string iarray = Iarray.map Cell.kind_to_string t.kinds
 
+  (** Return a table with only the complete rows *)
   let complete_rows_table (table : t) : t =  
     let rows = 
-      table.rows
+      rows table
       |> Iarray.to_list
       |> List.filter (Iarray.for_all Cell.is_present) 
       |> Iarray.of_list
     in
-    {table with rows; columns = rows_of_columns rows}
+    if Iarray.length rows = 0 then
+      invalid_arg "complete_rows_table: no complete rows in the table";
+    {table with columns = transpose_grid rows}
  
 end
 
@@ -289,9 +308,9 @@ module Grouping = struct
     in
     BoolArrayMap.map List.rev groups
 
-
-  (** Group rows by a key *)
-  let mapping_of_table (t : Table.t): int list BoolArrayMap.t = group_by_key (present_mask t.rows)
+  (** Group the rows of a table by their missing pattern *)
+  let mapping_of_table (t : Table.t): int list BoolArrayMap.t = group_by_key (present_mask (Table.rows t))
+  
   (** Create a mapping from a file path *)
   let mapping_of_path (path : string): int list BoolArrayMap.t ResultM.m = 
     let* table = Table.load path in

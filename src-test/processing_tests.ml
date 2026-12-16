@@ -19,11 +19,11 @@ let test2 _ =
   assert_equal expected_kinds kinds
 
 let test3 _ =
-  let row = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.rows 0)) in
+  let row = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get (Table.rows table) 0)) in
   let expected_row = ["Alice"; "20"; "85"] in
   assert_equal expected_row row
 
-let cell r c = Iarray.get (Iarray.get table.rows r) c
+let cell r c = Iarray.get (Iarray.get (Table.rows table) r) c
 let test4 _ =
   let expected_cell = Some (Cell.StringCell "Bob") in
   assert_equal expected_cell (cell 1 0);
@@ -54,7 +54,7 @@ let test8 _ =
   assert_equal None (int_opt_of_cell (cell 1 1))
 
 let test9 _ =
-  let key_grouping = Iarray.get (Grouping.present_mask table.rows) 0 in
+  let key_grouping = Iarray.get (Grouping.present_mask (Table.rows table)) 0 in
   let expected_grouping = [true; true; true] in
   assert_equal expected_grouping (Iarray.to_list key_grouping)
 
@@ -79,8 +79,8 @@ let test12 _ =
   assert_equal (Ok ()) (Table.save "data_types_saved.csv" t);
   assert_equal (Ok ()) (Table.save_csv_string "data_types_saved.csv" (Table.table_to_csv t));
   assert_equal ("21") (Iarray.get (Iarray.get rows 0) 1);
-  assert_equal false (Cell.is_present (Iarray.get (Iarray.get t.rows 1) 1));
-  assert_equal false (Cell.is_present (Iarray.get (Iarray.get t.rows 1) 3));
+  assert_equal false (Cell.is_present (Iarray.get (Iarray.get (Table.rows t) 1) 1));
+  assert_equal false (Cell.is_present (Iarray.get (Iarray.get (Table.rows t) 1) 3));
   assert_equal (Table.column_types complete_t) (Iarray.of_list ["string"; "int"; "int"; "bool"; "float"])
 
 let test13 _ =

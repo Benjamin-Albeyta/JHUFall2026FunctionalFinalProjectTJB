@@ -1,17 +1,27 @@
-let datamap_to_csv (headers : string iarray) dm =
-  let cols = Iarray.map (fun header -> Model.M.Vmap.find header dm) headers in
+let datamap_to_csv (headers : string iarray) (dm : Model.M.datamap) : string =
+  let cols = Iarray.map 
+              (fun header -> 
+                match Model.M.Vmap.find_opt header dm with
+                | Some col -> col
+                | None -> invalid_arg ("Bridge.datamap_to_csv: no column for " ^ header)) 
+              headers 
+  in
   let nrows = if Iarray.length cols = 0 then 0 else Iarray.length (Iarray.get cols 0) in
+  if Iarray.exists (fun col -> Iarray.length col <> nrows) cols then
+    invalid_arg "Bridge.datamap_to_csv: columns have different lengths";
   let header_line = String.concat "," (Iarray.to_list headers) in
-  let row_line r = 
+  let row_line r : string = 
     String.concat ","
       (Iarray.to_list (Iarray.map (fun col -> Model.Datum.to_string (Iarray.get col r)) cols))
   in
   String.concat "\n" (header_line :: List.init nrows row_line)
 
 
-let csvs_to_graph vertex_of_string vertex_path edge_path =
+
+let csvs_to_graph (vertex_of_string : string -> Model.M.vertex) (vertex_path : string) (edge_path : string) : (Model.M.G.t, string) result =
+  
   (* Read the first column of the vertex CSV. *)
-  let read_vertices path =
+  let read_vertices (path : string) : (Model.M.vertex list, string) result =
     match Processing.Csv.read_columns path with
     | Error msg -> Error msg
     | Ok (_, vertices :: _) ->
@@ -27,22 +37,19 @@ let csvs_to_graph vertex_of_string vertex_path edge_path =
   in
 
   (* Read the first two columns of the edge CSV. *)
-  let read_edges path =
+  let read_edges (path : string) : ((Model.M.vertex * Model.M.vertex) list, string) result =
     match Processing.Csv.read_columns path with
     | Error msg -> Error msg
     | Ok (_, src :: dst :: _) ->
-        if List.length src <> List.length dst then
-          Error "Edge CSV columns have different lengths"
-        else
-          Ok (
-            List.filter_map (fun (a, b) ->
-              if Processing.Cell.is_missing a ||
-                  Processing.Cell.is_missing b then
-                None
-              else
-                Some (vertex_of_string a, vertex_of_string b)
-            ) (List.combine src dst)
-          )
+        Ok (
+          List.filter_map (fun (a, b) ->
+            if Processing.Cell.is_missing a ||
+                Processing.Cell.is_missing b then
+              None
+            else
+              Some (vertex_of_string a, vertex_of_string b)
+          ) (List.combine src dst)
+        )
     | Ok _ -> Error "Edge CSV must contain at least two columns"
   in
 
