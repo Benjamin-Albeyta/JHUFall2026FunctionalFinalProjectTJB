@@ -14,14 +14,14 @@ val ( let* ) :
 
 module Cell : sig
   (** Cell types *)
-  type datum =
+  type datum = Cell_type.datum =
     | IntCell of int
     | StringCell of string
     | BoolCell of bool
     | FloatCell of float
 
   (** A cell can contain a value of any of the four types, or be missing. Same type as in Model *)
-  type t = datum option
+  type t = Cell_type.t
   
   (** The type of a column in the table *)
   type kind = Int | Float | Bool | String
@@ -58,7 +58,7 @@ end
 
 (** Table operations *)
 module Table : sig
-  
+
   (** A table with headers, columns, and column types, record *)
   type t = {
     headers : string iarray;

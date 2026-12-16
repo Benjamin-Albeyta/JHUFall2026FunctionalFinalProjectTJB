@@ -1,6 +1,11 @@
 (library
+  (name cell_type)
+  (modules cell_type))
+
+(library
   (name processing)
   (modules processing)
+  (libraries cell_type)
   (instrumentation (backend bisect_ppx_ng)))
 
 (library

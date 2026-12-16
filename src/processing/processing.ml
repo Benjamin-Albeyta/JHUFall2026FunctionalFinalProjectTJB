@@ -20,13 +20,7 @@ let ( let* ) = ResultM.bind
 
 module Cell = struct
   (* A cell can contain a value of any of the four types, or be missing. Same type as in Model*)
-  type datum =
-    | IntCell of int
-    | StringCell of string
-    | BoolCell of bool
-    | FloatCell of float
-    
-  type t = datum option
+  include Cell_type
 
   (** If value is missing in a cell, return true *)
   let is_missing (s : string) : bool =

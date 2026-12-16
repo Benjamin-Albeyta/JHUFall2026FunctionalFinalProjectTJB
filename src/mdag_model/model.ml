@@ -1,6 +1,6 @@
 (** {2 Example of data} *)
 
-type datum = Processing.Cell.datum =
+type datum = Cell_type.datum =
   | IntCell of int
   | StringCell of string
   | BoolCell of bool
