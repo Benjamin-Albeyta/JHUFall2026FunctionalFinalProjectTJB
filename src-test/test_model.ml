@@ -120,11 +120,11 @@ let test_main_pipeline _ =
   let convert (t : Processing.Table.t) =
     let df = Bridge.table_to_dataopt_map t in
     let missing_mask col =
-      Iarray.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
+      Iarray.map 
+        (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
     in
-    df |> Vmap.add "R1" (Vmap.find "X1" df |> missing_mask)
-       |> Vmap.add "R2" (Vmap.find "X2" df |> missing_mask)
-       |> Vmap.add "R3" (Vmap.find "X3" df |> missing_mask)
+    List.fold_left 
+      (fun acc (x, r) -> Vmap.add r (Vmap.find x acc |> missing_mask) acc) df pair_XR
   in
   let missing_data = convert missing_data
   and complete_data = convert complete_data |> M.dataoptmap_to_datamap in
