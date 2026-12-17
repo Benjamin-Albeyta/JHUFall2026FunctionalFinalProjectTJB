@@ -1,3 +1,8 @@
+let table_to_dataopt_map (t : Processing.Table.t) : Model.M.dataopt_map =
+  Seq.fold_left 
+    (fun acc (i, header) -> Model.M.Vmap.add header (Iarray.get t.columns i) acc) 
+    Model.M.Vmap.empty (Iarray.to_seqi t.headers)
+
 let datamap_to_csv (headers : string iarray) (dm : Model.M.datamap) : string =
   let cols = Iarray.map 
               (fun header -> 
@@ -15,8 +20,6 @@ let datamap_to_csv (headers : string iarray) (dm : Model.M.datamap) : string =
       (Iarray.to_list (Iarray.map (fun col -> Model.Datum.to_string (Iarray.get col r)) cols))
   in
   String.concat "\n" (header_line :: List.init nrows row_line)
-
-
 
 let csvs_to_graph (vertex_of_string : string -> Model.M.vertex) (vertex_path : string) (edge_path : string) : (Model.M.G.t, string) result =
   

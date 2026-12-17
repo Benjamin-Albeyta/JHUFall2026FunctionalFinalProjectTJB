@@ -4,7 +4,7 @@ This folder holds three libraries:
 
 - `cell_type` holds only the type of one cell (`datum`, and `t = datum option`). `processing` and `model` both use it, so neither depends on the other.
 - `processing` reads a CSV file into a typed table, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R. `Processing.Cell` re-exports the types from `cell_type`.
-- `bridge` connects CSV files and the model. It builds the model's graph from CSV files (`Bridge.csvs_to_graph`) and turns the model's data (`Model.M.datamap`) into CSV text (`Bridge.datamap_to_csv`). It is a separate library because it needs both `processing` and `model`, which do not depend on each other. `Model` does no file reading or writing itself.
+- `bridge` connects CSV files and the model. It builds the model's graph from CSV files (`Bridge.csvs_to_graph`), turns a loaded table into the model's input (`Bridge.table_to_dataopt_map`), and turns the model's data (`Model.M.datamap`) into CSV text (`Bridge.datamap_to_csv`). It is a separate library because it needs both `processing` and `model`, which do not depend on each other. `Model` does no file reading or writing itself.
 
 ## 1. CSV format
 
@@ -303,7 +303,7 @@ val rows : string iarray iarray =
 
 ### Load the graph
 
-`Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` builds the model's graph (`Model.M.G.t`) from two CSV files. The first column of the vertex file lists the vertices. The first two columns of the edge file are the source and destination of each directed edge. Empty cells (as in `Cell.is_missing`) are skipped, and a vertex that only appears in the edge file is added too. `vertex_of_string` turns each text cell into a vertex; the model's vertices are strings, so pass `(fun s -> s)`:
+`Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` builds the model's graph (`Model.M.G.t`) from two CSV files. The first column of the vertex file lists the vertices. Each row of the edge file is `child,parent`: the first column is a vertex and the second is one of its parents, so `X2,X1` means X1 is a parent of X2. The graph stores this as an edge from the child to the parent, which is the reverse of the usual parent-to-child arrow. The model reads the parents of `v` as `G.succ g v` and samples the parents first, so any graph built for the model must follow the same rule. Empty cells (as in `Cell.is_missing`) are skipped, and a vertex that only appears in the edge file is added too. `vertex_of_string` turns each text cell into a vertex; the model's vertices are strings, so pass `(fun s -> s)`:
 
 ```ocaml
 let g =
@@ -335,16 +335,23 @@ The first line of the text is the header names, followed by one line per sample.
 
 The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
 
-Going the other way, from a loaded table to the model, needs no bridge function and no conversion. `Model.datum` is `Processing.Cell.datum` (both are `Cell_type.datum`), and `Model.data` is a `datum iarray`, so each column of `t.columns` is already a `Model.dataopt` (a `datum option iarray`). It only has to be put in a map under its column name, as `src-test/test_model.ml` does for `X1`, `X2` and `X3`:
+Going the other way, from a loaded table to the model, needs no conversion of the cells. `Model.datum` is `Processing.Cell.datum` (both are `Cell_type.datum`), and `Model.data` is a `datum iarray`, so each column of `t.columns` is already a `Model.dataopt` (a `datum option iarray`). `Bridge.table_to_dataopt_map t` puts every column in a `Model.M.dataopt_map` under its header name:
 
 ```ocaml
 let t = Processing.Table.extract_table (Processing.Table.load "example1-missing_data.csv")
 
-let missing_data : Model.M.dataopt_map =
-  Seq.fold_left
-    (fun acc (i, header) -> Model.M.Vmap.add header (Iarray.get t.columns i) acc)
-    Model.M.Vmap.empty (Iarray.to_seqi t.headers)
+let missing_data : Model.M.dataopt_map = Bridge.table_to_dataopt_map t
 ```
+
+For fitting, use the complete rows, and drop the `option` with `Model.M.dataoptmap_to_datamap`:
+
+```ocaml
+let complete_data : Model.M.datamap =
+  Bridge.table_to_dataopt_map (Processing.Table.complete_rows_table t)
+  |> Model.M.dataoptmap_to_datamap
+```
+
+The map has one column for each header of the file. `Model.M.fit_complete_case` looks up every vertex of the graph, so if the graph has the R vertices (the missing-data indicators) and the file does not, add those columns to the map first, as `src-test/test_model.ml` does.
 
 ## 9. Tests and coverage
 
@@ -392,4 +399,5 @@ Two things to know:
 | `Grouping.mapping_of_table t` | row numbers for each mask |
 | `Grouping.mapping_of_path path` | load a file and group its rows by mask: `Ok map` or `Error msg` |
 | `Bridge.csvs_to_graph vertex_of_string vertex_path edge_path` | the model's graph from a vertex CSV and an edge CSV: `Ok g` or `Error msg` |
+| `Bridge.table_to_dataopt_map t` | every column of a table in a `Model.M.dataopt_map`, keyed by header name |
 | `Bridge.datamap_to_csv headers dm` | a `Model.M.datamap` as CSV text, columns in the order of `headers`; `Invalid_argument` if a header is not in `dm` or the columns differ in length |

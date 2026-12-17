@@ -117,21 +117,17 @@ let test_main_pipeline _ =
   (* 8. Read the missing data file *)
   let missing_data = Table.extract_table @@ Table.load "example1-missing_data.csv" in
   let complete_data = Table.complete_rows_table missing_data in
-  let convert columns =
+  let convert (t : Processing.Table.t) =
+    let df = Bridge.table_to_dataopt_map t in
     let missing_mask col =
       Iarray.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
     in
-    let df = Vmap.empty
-      |> Vmap.add "X1" (Iarray.get columns 0)
-      |> Vmap.add "X2" (Iarray.get columns 1)
-      |> Vmap.add "X3" (Iarray.get columns 2)
-    in
-      df |> Vmap.add "R1" (Vmap.find "X1" df |> missing_mask)
-         |> Vmap.add "R2" (Vmap.find "X2" df |> missing_mask)
-         |> Vmap.add "R3" (Vmap.find "X3" df |> missing_mask)
+    df |> Vmap.add "R1" (Vmap.find "X1" df |> missing_mask)
+       |> Vmap.add "R2" (Vmap.find "X2" df |> missing_mask)
+       |> Vmap.add "R3" (Vmap.find "X3" df |> missing_mask)
   in
-  let missing_data = convert missing_data.columns
-  and complete_data = convert complete_data.columns |> M.dataoptmap_to_datamap in
+  let missing_data = convert missing_data
+  and complete_data = convert complete_data |> M.dataoptmap_to_datamap in
   (* 9. Fit data using only complete data *)
   let fitted_dgp = M.fit_complete_case complete_data g in
   (* 10. Impute the missing data *)
