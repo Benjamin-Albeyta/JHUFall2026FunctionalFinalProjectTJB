@@ -1,254 +1,320 @@
-(** {2 Example of data} *)
+(** {1 Probability functions on Data} *)
 
-type datum = Cell_type.datum =
-  | IntCell of int
-  | StringCell of string
-  | BoolCell of bool
-  | FloatCell of float
+module P : module type of Pmf.Make(Datum)
+module CP : module type of Cpmf.Make(Make_Data(Datum))(Datum)
+module Joint : module type of Pmf.Make(Make_Data(Datum))
 
-module type DATUM = sig
-  type t = datum
-  val to_string : t -> string
-  val compare : t -> t -> int
-  val hash : t -> int
-  val equal : t -> t -> bool
-end
+(** {1 Variable (Vertex)} *)
 
-module type INDICATOR = sig
-  type t
-  val compare : t -> t -> int
-  val hash : t -> int
-  val equal : t -> t -> bool
-end
+module Vertex : (Graph.Sig.VERTEX with type t = string)
 
-(** {2 Definition of `Model`} *)
+(**
+  {1 Statistical Model}
 
-module type GRAPHICAL_MODEL = sig
+  {2 Background}
+  Let {%latex: \mathbf{V} = \{V_1, \ldots, V_N\}%} be a set of variables.
+  A {b Statistical Model} on {%latex: \mathbf{V}%} is a set of joint distributions
+  {%latex: \{p_{\theta}(\mathbf{V}) \mid \theta \in \Theta \}%},
+  indexed by a parameter {%latex: \theta%}.
+  The map from {%latex: \theta%} to {%latex: p_{\theta}(\mathbf{V})%} is 1-to-1, called
+  the parameterization map [pmap], and {%latex: \theta%} is called the parameterization.
+  It should be possible to obtain the best fitting {%latex: \theta%} given data sample of
+  {%latex: \mathbf{V}%}, called the maximum likelihood estimate {%latex: \theta_{MLE}%}.
+  The joint distribution {%latex: p_{\theta_{MLE}}(\mathbf{V})%} is the closest
+  distribution in the model to the given data, in the sense that this is the distribution
+  most likely to produce the data, compared to all other distributions in the model.
 
-  module Datum : DATUM
+  {2 Interface Overview}
+  This module is an abstract module type for a statistical model.
+  - Parameterization has abstract type [t].
+  - Joint distribution has type [joint],
+  which is the type of maps from vector-values of {%latex: \mathbf{V}%} to float numbers.
+  - [pmap theta] returns the joint distribution assoc. to the parameterization [theta].
+  - [fit datatable] returns a fitted parameterization [theta] given [datatable].
+*)
+module type STAT_MODEL = sig
+
+  (** Governing operations on data cell's value *)
+  (* module Datum : DATUM *)
+
+  (** Governing operations on variables/vertices *)
   module V : Graph.Sig.VERTEX
-  module G : module type of Graph.Imperative.Digraph.Concrete(V)
-  module Vmap : module type of Map.Make(V)
-  module Topo : module type of Graph.Topological.Make(G)
 
-  type datum = Datum.t
-  type data = datum iarray
+  (** Governing operations on maps on variables/vertices *)
+  module Vmap : module type of Map.Make(V)
+
+  (** Governing operations on non-negative function/probability distribution on [Datum].
+  Example: p(V1), p(V2), ... *)
+  module P : module type of Pmf.Make(Datum)
+
+  (** Governing operations on non-negative indexed function/conditional probability
+  distribution on [Datum] conditioned on [DatumIarray]. Example p(V1 | V2, V3). *)
+  module CP : module type of Cpmf.Make(Make_Data(Datum))(Datum)
+
+  (** Governing operations on non-negative function/probability distribution on
+  [Data]. Example: the entire joint distribution p(V1, ..., Vn). *)
+  module Joint : module type of Pmf.Make(Make_Data(Datum))
+
+  (** type of the data cell's value *)
+  type datum
+
+  (** [datamap] can be used to represent
+  (i) a statemap -- the map from vertices to the lists of all possible values,
+  (ii) a data table -- the map from vertices to data columns of those variables. *)
   type datamap = data Vmap.t
-  type dataopt = (datum option) iarray
+
+  (** Similar to type [datamap], but value in [data] can be missing. *)
   type dataopt_map = dataopt Vmap.t
+
+  (** A graph vertex is also a variable and a column in the input data table *)
   type vertex = V.t
 
+  (* * Comparable module for [data]
   module DatumIarray : sig
     type t = data
     val compare : t -> t -> int
   end
+ *)
 
-  module P : module type of Pmf.Make(Datum)
-  module CP : module type of Cpmf.Make(DatumIarray)(Datum)
-
+  (** Either a function or a conditional function. *)
   type dist = Prob of P.t | CondProb of CP.t
-  type t = dist Vmap.t
+
+  (** The type of the parameterzation. For every statistical model,
+  the joint distribution IS a parameterization.  This is a huge table.
+  Graphical models reduce this table to smaller parameters due to additional constraints,
+  and their implementations should rewrite this type to be more clever. *)
+  type t
 
   val empty_datamap : datamap
 
+  (** Given a map [df] from keys to columns of values, a list of keys [v_ls],
+    [to_list_find [v1;v4;v3] df] first finds the columns of values bound to those keys,
+    e.g., [col1;col4;col3]. Then, with the assumption that these columns have equal
+    length, turn the list of columns to the list of rows. *)
+  val to_list_find : vertex list -> 'a iarray Vmap.t -> 'a iarray iarray
+
+  (** Helper function converting data table of type [dataopt_map] to data table of type
+  [datamap]. Fail if input table has missing data. *)
   val dataoptmap_to_datamap : dataopt_map -> datamap
+
+  (** Given a list [l] of vertex pairs [(Xi, Ri)] and fully observed data table [df],
+  [make_missing l df] returns a data table with missing data by applying consistency rule.
+  For each [i] and each pair values [(xi, ri)],
+  - If [ri == 1] then value [xi] is kept.
+  - If [ri == 0] then replace [xi] with the missing value symbol.
+  Fail if any vertex in [l] is not a column in [df]. *)
   val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
 
-  val assign_state_dict : vertex -> data -> datamap -> datamap
-  (** If [s] is a state_dict - a map from vertices to lists of their possible values,
-  [v] is a vertex and [values] is a list of possible values of [v],
-  [assign_state_dict v values s] returns a new state_dict with all the bindings from [s],
-  except that the binding of [v] is [values]. *)
+  (** A statemap is a map from vertices to lists of their possible values.
+  Given a statemap [s], a vertex [v] and a list [l] of possible values of [v],
+  [assign_statemap v l s] returns a new statemap with all the bindings from [s],
+  except that the binding of [v] is [l]. *)
+  val assign_statemap : vertex -> data -> datamap -> datamap
 
-  val get_state_dict : datamap -> datamap
-  (** If [df] is a data table (a map from vertex to column = list of datum),
-  [get_state_dict df g] returns a state_dict - a map from vertices to lists of their
-  possible values *)
+  (** A statemap is a map from vertices to lists of their possible values.
+  A data table is a map from vertices to lists of their possible values. column
+  If [df] is a data table (= list of datum), [get_statemap df g] extracts unique values
+  of each variable and returns the statemap. *)
+  val data_to_statemap : datamap -> datamap
 
-  val get_random_dgp : datamap -> G.t -> t
-  (** Suppose [s] is a state_dict - a map from vertices to lists of their possible values,
+  val statemap_to_jointstate : vertex list -> datamap -> data list
+
+  (** Suppose [s] is a statemap - a map from vertices to lists of their possible values,
   e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
-  [get_random_dgp s g] returns a DGP Markov to the graph [g]. The values of this
-  dgp are random, and the probability/conditional probability p(v | pa) involved
-  are positive for all values of [v] and [pa]. In the above example, if [v2] is the only
-  parent of [v1], then that means [p(v1|v2) > 0] for all values of [v1], [v2]. *)
+  [get_random_params s] returns a random parameterization.*)
+  val get_random_params : datamap -> t
+
+  (** If [df] is a fully observed data table (a map from vertex to column of type [data]),
+  [fit_complete_case df] returns a maximum likelihood estimate of the parameterization. *)
+  val fit_complete_case : datamap -> t
+
+  (** Given a paramterization [theta], [get_joint theta] returns the
+  joint distribution {%latex: p_{\theta}(\mathbb{V})%} over all variables. *)
+  val get_joint : t -> Joint.t
+
+  (** Given a joint distribution [p], [marginalize v p] returns the
+  probability distribution {%latex: p(V)%} over vertex [v]. *)
+  val marginalize : vertex -> Joint.t -> P.t
+
+  (** Given a joint distribution [p], [get_cond_prob head tail p] returns the
+  conditional distribution {%latex: p(head | tail)%}. *)
+  val condition : vertex -> vertex list -> Joint.t -> CP.t
+
+end
+
+module type MAKE_STATMODEL =
+  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> STAT_MODEL
+  with type datum = datum and module V = V
+
+module Make_StatModel : MAKE_STATMODEL 
+(*
+
+(**
+  {1 Graphical Model}
+
+  {2 Background}
+  A {b Graphical Model} is a statistical model {!type:STAT_MODEL} subjected to
+  additional graphical constraints. Specifically, the input graph {%latex: g%} decides
+  the model parameterization {%latex: \theta%} and the parameterization map [pmap].
+  For example:
+  
+  + For the Directed Acyclic Graph (DAG) {%latex: A \rightarrow B \rightarrow C%}:
+    - a parameterization is the set of distribution functions
+    {%latex: \theta = \{p(A), p(B|A), p(C|B)\} %}, called the DAG factors.
+    - to get the joint distribution, simply multiply the DAG factors together
+    {%latex: p_{\theta}(ABC) = p(A) p(B|A) p(C|B)%}.
+  + For the Undirected Graph (UG) {%latex: A - B - C%}:
+    - a parameterization is the set of potential functions
+    {%latex: \theta = \{\phi(A), \phi(B), \phi(C), \phi(AB), \phi(BC)\} %}.
+    - to get the joint distribution, first find the normalization constant
+    {%latex: Z_{\theta} = \sum_{ABC} \phi(A) \phi(B) \phi(C) \phi(AB) \phi(BC)%},
+    then the joint distribution is
+    {%latex: p_{\theta}(ABC)= \phi(A) \phi(B) \phi(C) \phi(AB) \phi(BC) / Z_{\theta}%}.
+
+  {2 Interface Overview}
+  This module is an abstract module type for a graphical model.
+  - Take as input a graph module [G], whose graph has abstract type [G.t],
+  which determines the type of graphs for subsequent operations.
+  - Parameterization has abstract type [t]. Internal implementation is graph's specific.
+  - Functions [get_joint, get_prob, get_cond_prob, get_random_params, fit_complete_case]
+  are shadowed as they now receive a graph as an additional input.
+*)
+module type GRAPHICAL_MODEL = sig
+
+  include STAT_MODEL
+  (* module G : Graph.Sig.G *)
+  module G : module type of Graph.Imperative.Digraph.Concrete(V)
+  (* module Topo : Graph.Topological.G *)
+  module Topo : module type of Graph.Topological.Make(G)
+
+  val list_vertices : G.t -> vertex list
+  (** Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
+
+  val get_random_params : datamap -> G.t -> t
+  (** Suppose [s] is a statemap - a map from vertices to lists of their possible values,
+  e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
+  [get_random_params s g] returns a random parameterization Markov to the graph [g].
+  The values of this params are random, and the probability/conditional probability
+  p(v | pa) involved are positive for all values of [v] and [pa].
+  For example, if [v2] is the only parent of [v1],
+  then that means [p(v1|v2) > 0] for all values of [v1], [v2]. *)
 
   val fit_complete_case : datamap -> G.t -> t
-  (** If [df] is a data table (a map from vertex to column = list of datum)
-  without missing value, [fit_complete_case df g] returns a DGP Markov to the graph [g]
-  by counting the data. This is maximum likelihood estimate in finite variable cases. *)
+  (** If [df] is a fully observed data table (a map from vertex to column of type [data]),
+  and [g] is a graph, [fit_complete_case df g] returns a maximum likelihood estimate
+  of the parameterization relative to the graph [g]. *)
 
-  val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
-  (**
-      Let [n] be a number of values to sample, [dgp] is the distribution map
-      associated to the DAG [g], [v] is a vertex subjected to sampling, and
-      [datamap_in] is the "data table obtained so far", usually by sampling over
-      other vertices before [v] in the graph.
+  val get_joint : G.t -> t -> Joint.t
+  (** Given a paramterization [theta] and a graph [g], [get_joint theta] returns the
+  joint distribution {%latex: p_{\theta}(\mathbb{V})%} over all variables. *)
 
-      [sample_a_var n g dgp v datamap_in] returns a new [datamap],
-      which is exactly like [datamap_in] but with one additional bindings [(v, new_col)].
-      [new_col] is a list of [datum] (value) that [v] can take, obtained by sampling
-      from the probability/conditional probability associated to [v] as given in [dgp].
+  val markov_pillow : vertex -> vertex list
 
-      Mathematically, let $p(V | PA)$ be the probability/conditional probability
-      associated to [v] in the DAG [g], where $PA$ denotes the parents of [v] in [g],
-      this function sample [n] values
-      \[
-        v_i ~ p(V | PA = pa_i),    i = 1, ..., n
-      \]
-      The [pa_i] is the ith-value for [PA] taken from [datamap_in].
-    *)
-
-  val sample : int -> G.t -> t -> datamap
-  val impute : dataopt_map -> G.t -> t -> datamap
+  val markov_blanket : vertex -> vertex list
 
 end
 
-module type MAKEDAGMODEL = functor
-  (Datum : DATUM) (V : Graph.Sig.VERTEX)
-  -> GRAPHICAL_MODEL
+module type MAKE_DAGMODEL =
+  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL
   with module Datum = Datum and module V = V
 
-module Datum : DATUM
+module Make_DAGModel : MAKE_DAGMODEL 
 
-module Vertex : Graph.Sig.VERTEX with type t = string
+(**
+  {1 Sampling}
 
-module MakeDagModel : MAKEDAGMODEL 
+  {2 Background}
+  Let {%latex: \mathbf{V} = \{V_1, \ldots, V_n\}%} be a set of variables.
+  Given a joint distribution {%latex: p(\mathbf{V})%}, we want to sample
+  data from it. Moreover, if we have a data table with missing values, we want to sample
+  data from this joint distribution conditional on the given values in the table, and
+  fill in new sampled values to the missing places.
+  This module contains various functions to do so.
 
-module M : GRAPHICAL_MODEL
-  with module Datum = Datum
-   and module V = Vertex
+  {2 Interface Overview}
+  + chain rule imputation
+    + Given an ordering of the vertices, e.g., {%latex: V_1 < V_2 < V_3 %},
+    + First sample {%latex: p(V_1)%} to fill in the missing values in the column of [V1].
+    + Next, considering all the pairs [(v1, v2)] where [v1] is from column [V1] and
+    [v2] is from column [V2]. Due to previous step, [v1] is always a non-missing value
+    (either an input value or a sampled value). If [v2] is a missing value, then
+    sample a value from {%latex: p(V_2 | V_1 = v1)%} and substitute into [v2].
+    + Repeat this process for [V3]: consider any [(v1, v2, v3)], if [v3] is missing,
+    then sample from {%latex: p(V_3 | V_1 = v1, V_2 = v2)%}.
+    + Finally, return the data table without missing values.
+  + Multiple Imputation via Chain Equation (MICE)
+    + Keep track of which cells have missing values.
+    + For any {%latex: V_i%}, let {%latex: \mathcal{V}_i%} be its set of observed values.
+    Replace missing values for {%latex: V_i%} by random values from
+    {%latex: \mathcal{V}_i%}, i.e., sample from a uniform distribution.
+    + For each data row {%latex: (v_1, \ldots, v_n)%}
+      + We know which cells originally have missing values.
+      Suppose {%latex: \{i, j, k\}%} are the indices of all such cells.
+      + Do the following until convergence (Gibbs sampling)
+        + sample {%latex: v_i' \sim p(V_i | V_{-i} = v_{-i})%}, where
+        {%latex: V_{-i} = \{V_1, \ldots, V_n\} \setminus \{V_i\}%} are all the other
+        vertices, and {%latex: v_{-i} = \{v_1, \ldots, v_n\} \setminus \{v_i\}%} are
+        their values. Then replace the value {%latex: v_i%} of {%latex: V_i%}
+        in the data row with {%latex: v_i'%}.
+        + sample {%latex: v_j' \sim p(V_j | V_{-ij} = v_{-ij}, V_{i} = v_i')%}
+        and replace {%latex: v_j%} with {%latex: v_j'%}.
+        + sample
+        {%latex: v_k' \sim p(V_k | V_{-ijk} = v_{-ijk}, V_{i} = v_i', V_{i} = v_i')%}
+        and replace {%latex: v_k%} with {%latex: v_k'%}.
+    + Finally, return the data table without missing values.
+*)
+module type SAMPLING = sig
 
-(* module type MODEL = sig
+  include STAT_MODEL
 
-  type x
-  (** Type of the X(1) variable represented by vertex *)
-  type r
-  (** Type of the R variable represented by vertex *)
-  type vertex
-  (** Variant type of variable represented by vertex *)
-  type graph
-  (** Type of the m-DAG graph *)
-  type datum
-  (** A row of data *)
-  type data = datum list
-  (** A table of data *)
-
-  type t
-  (** Type of a [dag_model] is just a map from [vertex] to [prob] *)
-
-  type prob
-  (** Type of the probability distribution p(X | Y) *)
-
-  val init_parameterization : graph -> t
+  val cond_sample : vertex -> vertex list -> t -> datamap -> datamap
   (**
-    [init_parameterization gg] returns the parameterization map.
-    In a DAG model, this is the map from [vertex] to [prob]
-    representing the distribution [p(v | parents of v in g)].
-    The values of the dag_factor are initialized randomly.
-    Example:
-      A is mapped to p(A),
-      B is mapped to p(B | A),
-      C is mapped to p(C | A, B).
-    Given a data point (A=a, B=b, C=c), these cmpfs can be used to compute the probability
-    p(A=a, B=b, C=c).
+    Given a vertex [v], a vertex list [ls], a parameterization [theta],
+    and a data table [df], [cond_sample n v ls theta df] samples a new column of values
+    for [v] and replace the binding of [v] in [df] with this new column.
+    In particular,
+    + For each row i,
+      - Let [ai, bi, ..., zi] be the vector-values of the variables in [ls] for row i-th.
+      - Sample a value [vi] for [v] from the conditional distribution
+      p(v | ai, bi, ..., zi), or the marginal distribution p(v) when [ls] is empty.
+    + Group the values [vi] in correct row order, obtain a column [col_v'].
+    + Replace the value [col_v] of the binding of [v] in [df] with [col_v'].
+    + Return the new [datamap].
   *)
 
-  val fit : data -> graph -> t
-  (** [fit dd gg] returns the MLE estimate [p] of the model associated with the graph [gg] *)
+  (**
+    Given a list [l] of ([vertex], [vertex list]) pairs, a parameterization [theta],
+    and a data table [df], [gibbs_sample l theta df] samples a new column of values
+    for [vi] in each pair [(vi, lsi)] of [l], and replace the binding of these
+    [vi] in [df] with their new columns.
+    In particular, 
+    + For each row i,
+      - Let [ai, bi, ..., zi] be the vector-values of the variables in [ls] for row i-th.
+      - Sample a value [vi] for [v] from the conditional distribution
+      p(v | ai, bi, ..., zi), or the marginal distribution p(v) when [ls] is empty.
+    + Group the values [vi] in correct row order, obtain a column [col_v'].
+    + Replace the value [col_v] of the binding of [v] in [df] with [col_v'].
+    + Return the new [datamap].
+  *)
+  val gibbs_sample : (vertex * (vertex list)) list -> t -> datamap -> datamap
 
-  val sample : int -> t -> data
-  (** [sample n p] returns a data [d] of length [n] by sampling from the given model [p]. *)
+  val sample : int -> t -> datamap
 
-  val impute : int -> data -> t -> data
-  (** [sample n p] returns a data [d] of length [n] by sampling from the given model [p]. *)
+  val chain_rule_impute : dataopt_map -> t -> datamap
+  (**
+    [chain_rule_impute table g t] returns another data table [table'].
+    - given an ordering of the vertices, e.g., {%latex: V_1 < V_2 < V_3 %},
+    - first sample {%latex: p(V_1)%} to fill in the missing values in the column of [V1].
+    - consider all the pairs [(v1, v2)] where [v1] is from column [V1] and
+    [v2] is from column [V2]. Due to previous step, [v1] is always a non-missing value
+    (either an input value or a sampled value). If [v2] is a missing value, then
+    sample a value from {%latex: p(V_2 | V_1 = v1)%} and substitute into [v2].
+    - repeat this process for [V3]: consider any [(v1, v2, v3)], if [v3] is missing,
+    then sample from {%latex: p(V_3 | V_1 = v1, V_2 = v2)%}.
+    - return the data table without missing values.
+  *)
+
+  val mice_impute : dataopt_map -> t -> datamap
 
 end
-
-(**
-  [MAKEDF] is a functor that turn a module of X(1) variables and a module of R variables
-  to the module of DAG model over {X(1), R}, with the PM factorization.
 *)
-module type MAKEDF = functor (Xx : COMPARABLE) (Rr : COMPARABLE) -> DF
-
-module MakeDF : MAKEDF
-
-(**
-  The statistical model relative to an m-DAG, with pattern-mixture factorization.
-*)
-module type PM = sig
-
-  type x
-  (** Type of the X(1) variable represented by vertex *)
-  type r
-  (** Type of the R variable represented by vertex *)
-  type v
-  (** Variant type of variable represented by vertex *)
-  type pat = { r1 : r ; r2 : r ; r3 : r }
-  (** Type of a pattern, which is just an ordered tuple *)
-  type g
-  (** Type of the m-DAG graph *)
-  type pg
-  (** Type of the pattern graph *)
-  type datum = { x1 : x ; x2 : x ; x3 : x 
-               ; r1 : r ; r2 : r ; r3 : r }
-  (** A row of data *)
-  type data = datum list
-  (** A table of data *)
-
-  type t
-  (** Type of a [dag_model] is just a map from vertex to cpmf *)
-
-  type cpmf
-  (** Type of the cpmf *)
-
-  val pattern_dag : g -> pg
-  (**
-    [pattern_dag g pg] construct a pattern graph [pg] from [g].
-    Example: graph G X -> Y -> Rx <- Ry has pattern graph
-              (1,1)
-              /   \
-          (0,1)   (1,0)
-              \   /
-              (0,0)
-  *)
-
-  val gibbs : v -> g -> cpmf
-  (**
-    [gibbs v g] returns the cpmf p(v | markov blanket of v in g).
-    Example: graph G X -> Y -> Rx <- Ry.
-    [gibbs Rx G] gives the cpmf representing p(Rx | Y, Ry).
-  *)
-
-  val model : g -> t
-  (**
-    [model gg] returns the map: vertex to gibbs, represented by the dag [gg].
-  *)
-
-  val fit_gibbs : data -> pg -> v -> t -> t
-  (**
-    [fit_gibbs var pat m dd patg] returns a new [m'] such that the gibbs factor corresponding to
-    vertex [var] under pattern [pat] in the original model [m], using the supplied data and the pattern graph.
-  *)
-
-  val fit : data -> pg -> g -> t
-  (**
-    [fit dd gg] returns the MLE estimate [p] of the model associated with the graph [gg].
-    This entails calling [fit_gibbs] and invoke Gibbs sampling.
-  *)
-
-  val sample : int -> t -> data
-  (** [sample n p] returns a data [d] of length [n] by sampling from the given model [p]. *)
-
-  val csample : v list -> int -> t -> data
-  (** [csample vv n p] returns a data [d] of length [n] by sampling from the given model [p],
-  conditioning on the given values [vv]. *)
-end
-
-(**
-  [MAKEDF] is a functor that turn a module of X(1) variables and a module of R variables
-  to the module of DAG model over {X(1), R}, with the PM factorization.
-*)
-module type MAKEPM = functor (Xx : COMPARABLE) (Rr : COMPARABLE) -> PM
-
-module MakePM : MAKEPM *)

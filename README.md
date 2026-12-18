@@ -118,14 +118,19 @@ Implementation's problem
 - Used Copilot for code suggestions in some cases (mostly in mli files for comments for signatures)
 - Generated README.md in processing folder to provide the basice manual for the library
 - Rewrite doc string
-  - Example: Trung wrote the `pmf.mli` with documentation, then ask chatgpt: "Rewrite the (**documentation string*) of `pmf.mli`"
 - Use AI as a search engine
   - troubleshooting, understanding error, 
   - how to do X in the necessary library functions (`List Map Iarray ocamlgraph`) and examples, just like Google would be used for in the old days.
-    - e.g., "can you create a graph A->B->C using the ocamlgraph library https://ocaml.org/p/ocamlgraph/2.0.0/doc/ocamlgraph?". Then use this suggestion as template to create the graph we are using in `test_model.ml`
 - AI has been used to assist in code validation, correctness, and quality checking
   - Example: see the `code_review_report.pdf`
   - We don't ask for code rewrite, we just want a report
+
+### Detailed Trung's AI Usage
+
+- wrote the `pmf.mli` with documentation, then ask chatgpt: "Rewrite the (**documentation string*) of `pmf.mli`"
+- "can you create a graph A->B->C using the ocamlgraph library https://ocaml.org/p/ocamlgraph/2.0.0/doc/ocamlgraph?". Then use this suggestion as template to create the graph we are using in `test_model.ml`
+- "suppose I define `module IntMap = Map.Make(Int)`. I want to load all the codes inside this IntMap module to a module A, how to do that?"
+- 
 
 ---
 

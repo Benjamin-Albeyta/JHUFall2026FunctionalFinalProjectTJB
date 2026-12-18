@@ -1,3 +1,5 @@
+open Data
+
 (** Basic Module Signature *)
 module type BASIC = sig
   type 'a m
@@ -20,7 +22,11 @@ let ( let* ) = ResultM.bind
 
 module Cell = struct
   (* A cell can contain a value of any of the four types, or be missing. Same type as in Model*)
-  include Cell_type
+  (* include Data *)
+
+  type t = datumopt
+  
+  type kind = Int | Float | Bool | String
 
   (** If value is missing in a cell, return true *)
   let is_missing (s : string) : bool =
@@ -33,8 +39,6 @@ module Cell = struct
     match c with
     | None -> false
     | _ -> true
-  
-  type kind = Int | Float | Bool | String
 
   let kind_to_string (k : kind) : string = 
     match k with

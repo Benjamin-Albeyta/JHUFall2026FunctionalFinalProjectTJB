@@ -1,50 +1,11 @@
-(** {2 Example of data} *)
+exception Invalid_input
 
-type datum = Cell_type.datum =
-  | IntCell of int
-  | StringCell of string
-  | BoolCell of bool
-  | FloatCell of float
 
-module type DATUM = sig
-  type t = datum
-  val to_string : t -> string
-  val compare : t -> t -> int
-  val hash : t -> int
-  val equal : t -> t -> bool
-end
+module P = Pmf.Make(Datum)
+module CP = Cpmf.Make(Make_Data(Datum))(Datum)
+module Joint = Pmf.Make(Make_Data(Datum))
 
-module Datum : DATUM = struct
-  type t = datum
-  let to_string (x : t) : string =
-    match x with
-    | IntCell x -> string_of_int x
-    | StringCell x -> x
-    | BoolCell x -> string_of_bool x
-    | FloatCell x -> string_of_float x
-
-  let compare x y = String.compare (to_string x) (to_string y)
-  let hash x = Hashtbl.hash (to_string x)
-  let equal x y = String.equal (to_string x) (to_string y)
-end
-
-module type INDICATOR = sig
-  type t
-  val compare : t -> t -> int
-  val hash : t -> int
-  val equal : t -> t -> bool
-end
-
-module Indicator : INDICATOR = struct
-  type t = int
-  let compare = Int.compare
-  let hash = Int.hash
-  let equal = Int.equal
-end
-
-(** {2 Example of a graph} *)
-
-module Vertex = struct
+module Vertex : (Graph.Sig.VERTEX with type t = string) = struct
   type t = string
   type label = string
 
@@ -59,54 +20,240 @@ module Vertex = struct
   let equal = String.equal
 end
 
-(** {2 Definition of `Model`} *)
+module type DATAFRAME = sig
+  module Vmap : module type of Map.Make(Vertex) with type key = Vertex.t
+  type colid
+  type rowid = int
+  type 'a t
+  type 'a imatrix = 'a iarray iarray
 
-module type GRAPHICAL_MODEL = sig
-
-  module Datum : DATUM
-  module V : Graph.Sig.VERTEX
-  module G : module type of Graph.Imperative.Digraph.Concrete(V)
-  module Vmap : module type of Map.Make(V)
-  module Topo : module type of Graph.Topological.Make(G)
-
-  type datum = Datum.t
-  type data = datum iarray
-  type datamap = data Vmap.t
-  type dataopt = (datum option) iarray
-  type dataopt_map = dataopt Vmap.t
-  type vertex = V.t
-            
-  module DatumIarray : sig
-    type t = data
-    val compare : t -> t -> int
-  end
-
-  module P : module type of Pmf.Make(Datum)
-  module CP : module type of Cpmf.Make(DatumIarray)(Datum)
-
-  type dist = Prob of P.t | CondProb of CP.t
-  type t = dist Vmap.t
-
-  val empty_datamap : datamap
-
-  val dataoptmap_to_datamap : dataopt_map -> datamap
-  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
-
-  val assign_state_dict : vertex -> data -> datamap -> datamap
-  val get_state_dict : datamap -> datamap
-  val get_random_dgp : datamap -> G.t -> t
-  val fit_complete_case : datamap -> G.t -> t
-
-  val sample_a_var : int -> G.t -> t -> vertex -> datamap -> datamap
-  val sample : int -> G.t -> t -> datamap
-  val impute : dataopt_map -> G.t -> t -> datamap
+  val at : key list -> 'a iarray t -> 'a iarray iarray
+  val dataoptmap_to_datamap : ('a option) iarray t -> 'a iarray t
+  val statemap_to_jointstate : key list -> ('a iarray) t -> ('a iarray) list
 
 end
 
-module type MAKEDAGMODEL = functor
-  (Datum : DATUM) (V : Graph.Sig.VERTEX)
-  -> GRAPHICAL_MODEL
+module type STAT_MODEL = sig
+  type datum
+  type datamap = data Vmap.t
+  type dataopt_map = dataopt Vmap.t
+  type vertex = Vertex.t
+  type dist = Prob of P.t | CondProb of CP.t
+  type t
+
+  val empty_datamap : datamap
+
+  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
+  val assign_statemap : vertex -> data -> datamap -> datamap
+  val data_to_statemap : datamap -> datamap
+
+  val get_random_params : datamap -> t
+  val fit_complete_case : datamap -> t
+
+  val get_joint : t -> Joint.t
+  val marginalize : vertex -> Joint.t -> P.t
+  val condition : vertex -> vertex list -> Joint.t -> CP.t
+end
+
+module type MAKE_STATMODEL =
+  functor (Da : DATUM) (Ve : Graph.Sig.VERTEX) -> STAT_MODEL
+  with type d = datum and module V = Ve
+
+module Make_StatModel : MAKE_STATMODEL =
+  functor (Da : DATUM) (V : Graph.Sig.VERTEX) -> struct
+
+  module V = V
+  module Vmap = Map.Make(V)
+  module P = Pmf.Make(Da)
+  module CP = Cpmf.Make(Make_Data(Da))(Da)
+  module Joint = Pmf.Make(Make_Data(Da))
+
+  type datum = Da.t
+  type datamap = data Vmap.t
+  type dataopt_map = dataopt Vmap.t
+  type vertex = V.t
+
+  type dist = Prob of P.t | CondProb of CP.t
+
+  (* [t] should be rewritten in graphical model implementation *)
+  type t = Joint.t
+
+  let empty_datamap = Vmap.empty
+
+  (* --------------------- Helper functions --------------------- *)
+
+  let to_list_find (v_ls : vertex list) (df : 'a iarray Vmap.t) : 'a iarray iarray =
+    List.fold_right
+      (fun v acc -> try (Vmap.find v df) :: acc with Not_found -> acc) v_ls []
+    |> Iarray.of_list
+    |> cols_to_rows
+
+  (* --------------------- Main functions --------------------- *)
+
+  let datumopt_to_datum (x : datum option) : datum =
+    match x with
+    | Some x -> x
+    | None -> StringCell "NA"
+
+  let dataoptmap_to_datamap (df : dataopt_map) : datamap =
+    Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
+  
+  let make_missing (pair_XR : (vertex * vertex) list) (din : datamap) : dataopt_map =
+    let make_missing ((x, r) : vertex * vertex) : dataopt =
+      Iarray.combine (Vmap.find x din) (Vmap.find r din)
+      |> Iarray.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
+    in
+    List.fold_left (fun acc (x, r) -> Vmap.add x (make_missing (x, r)) acc)
+    Vmap.empty pair_XR
+
+  let assign_statemap (v : vertex) (states : data) (dict : datamap) : datamap =
+     Vmap.add v states dict
+
+  let data_to_statemap (df : datamap) : datamap =
+    df |> Vmap.map (fun values -> 
+            Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values)))
+
+  let statemap_to_jointstate (ls : vertex list) (statemap : datamap) : data list =
+    if not @@ List.for_all (fun v -> Vmap.mem v statemap) ls then
+      raise Invalid_input (* All elements of [ls] must be in [statemap] *)
+    else
+      match List.rev ls with
+      | [] -> []
+      | hd :: [] -> [Vmap.find hd statemap]
+      (* We will recursively create cartesian products.
+      Start with V(n-1) x Vn, then V(n-2) x V(v-1) x Vn, until V1 x V2 ... x Vn. *)
+      | last_vertex :: others ->
+        let last_vertex_states =
+          Vmap.find last_vertex statemap
+          |> Iarray.map (fun value -> Iarray.of_list [value]) 
+        in
+        List.fold_left (fun acc v -> cartesian_prod (Vmap.find v statemap) acc)
+          last_vertex_states others
+        |> Iarray.to_list
+
+  let get_random_params (statemap : datamap) : t =
+    let vertex_list =
+      Vmap.fold (fun v _ acc -> v :: acc) statemap [] |> List.sort V.compare
+    in
+    statemap |> statemap_to_jointstate vertex_list |> Joint.create_random
+
+  let fit_complete_case (df : datamap) : t =
+    let data_list =
+      df |> Vmap.bindings
+      |> List.sort (fun (vi, _) (vj, _) -> V.compare vi vj)
+      |> List.map (fun (_, values) -> values)
+      |> Iarray.of_list |> cols_to_rows |> Iarray.to_list
+    in
+    Joint.fit data_list
+
+  let get_joint (params : t) : Joint.t = params
+
+  let marginalize (v : vertex) (p : Joint.t) : P.t =
+    if Joint.equal p Joint.zero then
+      P.zero (* p(ABC) = 0 implies p(A) = 0 *)
+    else
+      P.zero (* TODO *)
+
+  let condition (v : vertex) (tail : vertex list) (p : Joint.t) : CP.t =
+    if Joint.equal p Joint.zero then
+      CP.zero (* p(ABC) = 0 implies p(A | B) = 0. Should be not-defined, but this for now *)
+    else
+      CP.zero (* TODO *)
+
+end
+
+(*
+
+module type GRAPHICAL_MODEL = sig
+  include STAT_MODEL
+  (* module G : Graph.Sig.G *)
+  module G : module type of Graph.Imperative.Digraph.Concrete(V)
+  (* module Topo : Graph.Topological.G *)
+  module Topo : module type of Graph.Topological.Make(G)
+  val list_vertices : G.t -> vertex list
+  val get_random_params : datamap -> G.t -> t
+  val fit_complete_case : datamap -> G.t -> t
+  val get_joint : G.t -> t -> Joint.t
+end
+
+module type MAKE_DAGMODEL =
+  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL
   with module Datum = Datum and module V = V
+
+module Make_DAGModel : MAKE_DAGMODEL =
+  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> struct
+
+  include Make_StatModel(Datum)(V)
+
+  type t = dist Vmap.t
+
+  module G = Graph.Imperative.Digraph.Concrete(V)
+  module Topo = Graph.Topological.Make(G)
+
+  (* Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
+  let list_vertices (g : G.t) : vertex list = Topo.fold (fun v acc -> v :: acc) g []
+
+  (* let get_zero_dgp (g : G.t) : t =
+    let vertices = get_vertices g in
+    let has_parents =
+      List.fold_right (fun v acc -> (List.is_empty @@ G.succ g v) :: acc) vertices []
+    in
+    List.combine vertices has_parents
+    |> List.map (fun (v, pa) -> (v, if pa then CondProb CP.zero else Prob P.zero))
+    |> Vmap.of_list *)
+
+  let get_random_params(statemap : datamap) (g : G.t) : t =
+    (* [get_parent_states pa_ls] returns the map from [vertex] to all possible values
+    of its parents.
+    Example, let d contain "X1" -> [1;2;3], "X2" -> ["a";"b";"c"], "X3" -> [4;5],
+    and parents of "X1" is ["X2"; "X3"], then this function returns a mapping
+    with binding "X1" -> [["a";4]; ["a";5]; ["b";4]; ["b";5]; ["c";4]; ["c";5]] *)
+    let get_parent_states (pa_ls : vertex list) : data list =
+      statemap_to_jointstate pa_ls statemap
+      (* let s = List.map (fun pa -> Iarray.to_list (Vmap.find pa sdict)) pa_ls in
+      begin
+        match List.rev s with
+        | [] -> []
+        | hd :: [] -> List.map (fun value -> [value]) hd
+        | hd :: tl ->
+          List.fold_left (fun acc l -> cartesian_prod l acc)
+            (List.map (fun value -> [value]) hd) tl
+      end
+      |> List.map Iarray.of_list *)
+    and parent_dict : vertex list Vmap.t =
+      Vmap.mapi (fun v _ -> G.succ g v) statemap
+    in
+    let pa_statemap : data list Vmap.t =
+      Vmap.map (fun pa_ls -> get_parent_states pa_ls) parent_dict
+    in
+    Vmap.merge (fun v pa_states v_states ->
+      match v_states, pa_states with
+      | Some v_states, Some [] -> Some (Prob (P.create_random v_states))
+      | Some v_states, Some pa_states -> Some (
+          CondProb (CP.create_random pa_states v_states)
+        )
+      | _, _ -> None
+    ) pa_statemap (Vmap.map Iarray.to_list statemap)
+
+  let fit_complete_case (df : datamap) (g : G.t) : t =
+    (* df is a map from vertex to column *)
+    let vertices = list_vertices g in
+    let fit_v (v : vertex) : dist =
+      let pa = G.succ g v in
+      if List.is_empty pa then
+        let df_v = Vmap.find v df in
+        Prob (P.fit (Iarray.to_list df_v))
+      else
+        let df_v = Vmap.find v df
+        and df_pa = to_list_find pa df in
+        CondProb (CP.fit (List.combine (Iarray.to_list df_pa) (Iarray.to_list df_v)))
+    in
+    List.fold_left (fun acc v -> Vmap.add v (fit_v v) acc) Vmap.empty vertices
+
+  let get_joint (g : G.t) (params : t) : Joint.t = 
+    Joint.zero (* TODO *)
+
+end
 
 module MakeDagModel : MAKEDAGMODEL = functor
   (Datum : DATUM) (V : Graph.Sig.VERTEX)
@@ -152,27 +299,26 @@ module MakeDagModel : MAKEDAGMODEL = functor
   let get_vertices (g : G.t) = Topo.fold (fun v acc -> v :: acc) g []
   (* Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
 
-  (* List *)
-  let cartesian_prod (lb : 'a list) (lla : 'a list list)  =
-    (** Given a list [a1;...;ai] and a list of lists [[b1;...;bj]; [c1;...;ck]; ...],
+  (* Given a list [a1;...;ai] and a list of lists [[b1;...;bj]; [c1;...;ck]; ...],
     return the list of their Cartesian products [lb x lla], i.e.,
     [[a1;b1;...;bj]; [a2;b1;...;bj]; ...; [ai;b1;...;bj];
      [a1;c1;...;ck]; [a2;c1;...;ck]; ...; [ai;c1;...;ck]; ...].
-    The lists must be non-empty.
-    *)
+    The lists must be non-empty. *)
+  let cartesian_prod (lb : 'a list) (lla : 'a list list)  =
+    
     List.map (fun la -> List.map (fun b -> b :: la) lb) lla |> List.flatten
 
+  (*
+    A data table [tb] can be viewed in two ways
+    1. A list of [column], where each [column] is itself a list of value, ['a list].
+    2. A list of [row], where each [row] is itself a list of value, ['a list].
+    Given a data table in the first form, e.g., [column_list],
+    [cols_to_rows column_list] returns the same data table in the second form.
+    The order is preserved.
+    Example: if [tb] is [[1;2;3]; [4;5;6]] then
+      [cols_to_rows tb] is [[1;4]; [2;5]; [3;6]].
+  *)
   let cols_to_rows (column_iarr : 'a iarray iarray) : 'a iarray iarray =
-    (* *
-      A data table [tb] can be viewed in two ways
-      1. A list of [column], where each [column] is itself a list of value, ['a list].
-      2. A list of [row], where each [row] is itself a list of value, ['a list].
-      Given a data table in the first form, e.g., [column_list],
-      [cols_to_rows column_list] returns the same data table in the second form.
-      The order is preserved.
-      Example: if [tb] is [[1;2;3]; [4;5;6]] then
-        [cols_to_rows tb] is [[1;4]; [2;5]; [3;6]].
-    *)
     let nrows =
       if Iarray.length column_iarr = 0 then 0
       else Iarray.length (Iarray.get column_iarr 0)
@@ -238,14 +384,14 @@ module MakeDagModel : MAKEDAGMODEL = functor
 
   (** {3 Creating Data Generating Process (DGP) and Fitting Data} *)
 
-  let assign_state_dict v states dict =
+  let assign_statemap v states dict =
      Vmap.add v states dict
 
-  let get_binary_state_dict (g : G.t) : datamap =
+  let get_binary_statemap (g : G.t) : datamap =
     let mathcal = Iarray.of_list [IntCell 0; IntCell 1] in
     G.fold_vertex (fun v acc -> Vmap.add v mathcal acc) g Vmap.empty
 
-  let get_state_dict (df : datamap) : datamap =
+  let get_statemap (df : datamap) : datamap =
     df |> Vmap.map (fun values -> 
         Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values)))
 
@@ -279,7 +425,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
       |> List.map Iarray.of_list
       
     in
-    let pa_state_dict : data list Vmap.t =
+    let pa_statemap : data list Vmap.t =
       Vmap.map (fun pa_ls -> get_parent_states pa_ls) parent_dict
     in
     Vmap.merge (fun v pa_states v_states ->
@@ -289,7 +435,7 @@ module MakeDagModel : MAKEDAGMODEL = functor
           CondProb (CP.create_random pa_states v_states)
         )
       | _, _ -> None
-    ) pa_state_dict (Vmap.map Iarray.to_list sdict)
+    ) pa_statemap (Vmap.map Iarray.to_list sdict)
 
   let fit_complete_case (df : datamap) (g : G.t) : t =
     (* df is a map from vertex to column *)
@@ -414,6 +560,7 @@ end
 
 module G = Graph.Imperative.Digraph.Concrete(Vertex)
 module M = MakeDagModel(Datum)(G.V)
+*)
 
 (*
 let g =
@@ -426,7 +573,7 @@ let g =
   | Error message ->
       failwith ("Failed to load graph: " ^ message) 
 
-let sdict = M.get_state_dict g
+let sdict = M.get_statemap g
 
 let dgp = M.get_random_dgp sdict g
 
@@ -470,4 +617,4 @@ end
 
 module MakeDF : MAKEDF = functor (Com : COMPARABLE) -> struct
 end
- *)
+*)

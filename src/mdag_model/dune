@@ -30,6 +30,6 @@
   (name model)
   (modules model)
   (libraries
-    qcheck ocamlgraph pmf cpmf cell_type)
+    qcheck ocamlgraph pmf cpmf data)
   (instrumentation (backend bisect_ppx_ng))
-  (preprocess (pps ppx_deriving.show)))
+  (preprocess (pps ppx_deriving.show ppx_deriving.eq ppx_deriving.ord)))

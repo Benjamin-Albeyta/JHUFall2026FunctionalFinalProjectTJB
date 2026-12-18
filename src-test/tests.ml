@@ -1,7 +1,10 @@
 open OUnit2
 
 let series =
-  "Processing tests" >::: [ Processing_tests.series ; Test_model.series ]
-  (* "Model tests" >::: [  ]; *)
+  "Tests" >::: [
+    "processing tests" >:: Processing_tests.series
+    ; "pmf and cpmf tests" >:: Test_cpmf.series
+    ; "model tests" >:: Test_model.series
+  ]
 
 let () = run_test_tt_main series
