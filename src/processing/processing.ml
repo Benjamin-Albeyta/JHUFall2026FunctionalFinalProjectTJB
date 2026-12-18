@@ -314,3 +314,8 @@ module Grouping = struct
     let* table = Table.load path in
     ResultM.return (mapping_of_table table)
 end
+
+
+module Vmap = Map.Make(Dag.Vertex)
+type datamap = data Vmap.t
+type dataopt_map = dataopt Vmap.t

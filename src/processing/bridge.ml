@@ -1,12 +1,18 @@
-let table_to_dataopt_map (t : Processing.Table.t) : Model.M.dataopt_map =
-  Seq.fold_left 
-    (fun acc (i, header) -> Model.M.Vmap.add header (Iarray.get t.columns i) acc) 
-    Model.M.Vmap.empty (Iarray.to_seqi t.headers)
+open Data
+open Processing
+open Dag
 
-let datamap_to_csv (headers : string iarray) (dm : Model.M.datamap) : string =
+module G = Dag.MDag
+
+let table_to_dataopt_map (t : Processing.Table.t) : Processing.dataopt_map =
+  Seq.fold_left 
+    (fun acc (i, header) -> Processing.Vmap.add header (Iarray.get t.columns i) acc) 
+    Processing.Vmap.empty (Iarray.to_seqi t.headers)
+
+let datamap_to_csv (headers : string iarray) (dm : Processing.datamap) : string =
   let cols = Iarray.map 
               (fun header -> 
-                match Model.M.Vmap.find_opt header dm with
+                match Vmap.find_opt header dm with
                 | Some col -> col
                 | None -> invalid_arg ("Bridge.datamap_to_csv: no column for " ^ header)) 
               headers 
@@ -17,14 +23,16 @@ let datamap_to_csv (headers : string iarray) (dm : Model.M.datamap) : string =
   let header_line = String.concat "," (Iarray.to_list headers) in
   let row_line r : string = 
     String.concat ","
-      (Iarray.to_list (Iarray.map (fun col -> Model.Datum.to_string (Iarray.get col r)) cols))
+      (Iarray.to_list (Iarray.map (fun col -> Datum.to_string (Iarray.get col r)) cols))
   in
   String.concat "\n" (header_line :: List.init nrows row_line)
 
-let csvs_to_graph (vertex_of_string : string -> Model.M.vertex) (vertex_path : string) (edge_path : string) : (Model.M.G.t, string) result =
+let csvs_to_graph
+  (vertex_of_string : string -> vertex) (vertex_path : string) (edge_path : string)
+  : (G.t, string) result =
   
   (* Read the first column of the vertex CSV. *)
-  let read_vertices (path : string) : (Model.M.vertex list, string) result =
+  let read_vertices (path : string) : (vertex list, string) result =
     match Processing.Csv.read_columns path with
     | Error msg -> Error msg
     | Ok (_, vertices :: _) ->
@@ -40,7 +48,7 @@ let csvs_to_graph (vertex_of_string : string -> Model.M.vertex) (vertex_path : s
   in
 
   (* Read the first two columns of the edge CSV. *)
-  let read_edges (path : string) : ((Model.M.vertex * Model.M.vertex) list, string) result =
+  let read_edges (path : string) : ((vertex * vertex) list, string) result =
     match Processing.Csv.read_columns path with
     | Error msg -> Error msg
     | Ok (_, src :: dst :: _) ->
@@ -63,22 +71,22 @@ let csvs_to_graph (vertex_of_string : string -> Model.M.vertex) (vertex_path : s
       match read_edges edge_path with
       | Error msg -> Error msg
       | Ok edges ->
-          let g = Model.M.G.create () in
+          let g = G.create () in
 
           (* Add all explicitly listed vertices. *)
-          List.iter (Model.M.G.add_vertex g) vertices;
+          List.iter (G.add_vertex g) vertices;
 
           (* Add the directed edges. *)
           List.iter (fun (src, dst) ->
 
             (* Ensure both endpoints exist. *)
-            if not (Model.M.G.mem_vertex g src) then
-              Model.M.G.add_vertex g src;
+            if not (G.mem_vertex g src) then
+              G.add_vertex g src;
 
-            if not (Model.M.G.mem_vertex g dst) then
-              Model.M.G.add_vertex g dst;
+            if not (G.mem_vertex g dst) then
+              G.add_vertex g dst;
 
-            Model.M.G.add_edge g src dst
+            G.add_edge g src dst
           ) edges;
 
           Ok g

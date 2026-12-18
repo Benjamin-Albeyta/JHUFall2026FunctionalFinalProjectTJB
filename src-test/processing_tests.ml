@@ -25,29 +25,29 @@ let test3 _ =
 
 let cell r c = Iarray.get (Iarray.get (Table.rows table) r) c
 let test4 _ =
-  let expected_cell = Some (Cell.StringCell "Bob") in
+  let expected_cell = Some (Data.StringCell "Bob") in
   assert_equal expected_cell (cell 1 0);
-  let expected_cell2 = Some (Cell.IntCell 92) in
+  let expected_cell2 = Some (Data.IntCell 92) in
   assert_equal expected_cell2 (cell 1 2)    
 
 let test5 _ =
   let cell = Table.PosMap.find (1, 0) map in
-  let expected_cell = Some (Cell.StringCell "Bob") in
+  let expected_cell = Some (Data.StringCell "Bob") in
   assert_equal expected_cell cell;
   let cell2 = Table.PosMap.find (1, 2) map in
-  let expected_cell2 = Some (Cell.IntCell 92) in
+  let expected_cell2 = Some (Data.IntCell 92) in
   assert_equal expected_cell2 cell2
 
 let test6 _ = 
   let missing_cell = [(1, 1)] in
   assert_equal (Table.missing_cells map) missing_cell
 
-let map2 = Table.PosMap.add (1, 1) (Some (Cell.IntCell 95)) map
+let map2 = Table.PosMap.add (1, 1) (Some (Data.IntCell 95)) map
 let test7 _ = 
   let missing_cell = [] in
   assert_equal (Table.missing_cells map2) missing_cell
 
-let int_opt_of_cell = function Some (Cell.IntCell v) -> Some v | _ -> None
+let int_opt_of_cell = function Some (Data.IntCell v) -> Some v | _ -> None
 let test8 _ = 
   assert_equal (Some 20) (int_opt_of_cell (cell 0 1));
   assert_equal (Some 92) (int_opt_of_cell (cell 1 2));

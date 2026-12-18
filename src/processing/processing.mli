@@ -153,3 +153,7 @@ module Grouping : sig
  
 end
 
+module Vmap : module type of Map.Make(Dag.Vertex)
+type datamap = data Vmap.t
+type dataopt_map = dataopt Vmap.t
+

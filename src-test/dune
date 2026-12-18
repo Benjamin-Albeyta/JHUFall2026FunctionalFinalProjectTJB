@@ -1,18 +1,23 @@
 (library
   (name processing_tests)
   (modules processing_tests)
-  (libraries ounit2 processing))
+  (libraries ounit2 processing data))
+
+(library
+ (name test_cpmf)
+ (modules test_cpmf)
+ (libraries ounit2 cpmf pmf data))
 
 (library
  (name test_model)
  (modules test_model)
- (libraries ounit2 model ocamlgraph processing bridge))
+ (libraries ounit2 ocamlgraph data processing bridge dag))
 
 (executable
   (name tests)
   (modules tests)
-  (libraries
-    processing_tests test_model))
+  (libraries ounit2
+    test_cpmf processing_tests))
 
 (rule
  (target (dir "_bisect"))

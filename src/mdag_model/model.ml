@@ -1,24 +1,12 @@
-exception Invalid_input
+open Data
 
+exception Invalid_input
 
 module P = Pmf.Make(Datum)
 module CP = Cpmf.Make(Make_Data(Datum))(Datum)
 module Joint = Pmf.Make(Make_Data(Datum))
 
-module Vertex : (Graph.Sig.VERTEX with type t = string) = struct
-  type t = string
-  type label = string
-
-  let create (value : label) : t =
-    value
-
-  let label (vertex : t) : label =
-    vertex
-
-  let compare = String.compare
-  let hash = Hashtbl.hash
-  let equal = String.equal
-end
+(*
 
 module type DATAFRAME = sig
   module Vmap : module type of Map.Make(Vertex) with type key = Vertex.t
@@ -617,4 +605,5 @@ end
 
 module MakeDF : MAKEDF = functor (Com : COMPARABLE) -> struct
 end
+*)
 *)

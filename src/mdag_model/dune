@@ -1,8 +1,3 @@
-; (library
-;   (name sig)
-;   (modules sig)
-;   (preprocess (pps ppx_deriving.show)))
-
 (library
   (name pmf)
   (modules pmf)
@@ -19,17 +14,17 @@
   (instrumentation (backend bisect_ppx_ng))
   (preprocess (pps ppx_deriving.show)))
 
-; (library
-;   (name dag)
-;   (modules dag)
-;   (libraries
-;     sig ocamlgraph)
-;   (preprocess (pps ppx_deriving.show)))
+(library
+  (name dag)
+  (modules dag)
+  (libraries
+    ocamlgraph)
+  (preprocess (pps ppx_deriving.show ppx_deriving.eq ppx_deriving.ord)))
 
 (library
   (name model)
   (modules model)
   (libraries
-    qcheck ocamlgraph pmf cpmf data)
+    qcheck ocamlgraph data dag pmf cpmf)
   (instrumentation (backend bisect_ppx_ng))
   (preprocess (pps ppx_deriving.show ppx_deriving.eq ppx_deriving.ord)))

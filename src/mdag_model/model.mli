@@ -1,12 +1,12 @@
 (** {1 Probability functions on Data} *)
+open Data
 
 module P : module type of Pmf.Make(Datum)
 module CP : module type of Cpmf.Make(Make_Data(Datum))(Datum)
 module Joint : module type of Pmf.Make(Make_Data(Datum))
 
 (** {1 Variable (Vertex)} *)
-
-module Vertex : (Graph.Sig.VERTEX with type t = string)
+(*
 
 (**
   {1 Statistical Model}
@@ -317,4 +317,5 @@ module type SAMPLING = sig
   val mice_impute : dataopt_map -> t -> datamap
 
 end
+*)
 *)
