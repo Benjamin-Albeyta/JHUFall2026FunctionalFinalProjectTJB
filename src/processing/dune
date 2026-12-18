@@ -1,15 +1,17 @@
 (library
-  (name cell_type)
-  (modules cell_type))
+  (name data)
+  (modules data)
+  (preprocess (pps ppx_deriving.show ppx_deriving.eq ppx_deriving.ord)))
 
 (library
   (name processing)
   (modules processing)
-  (libraries cell_type)
-  (instrumentation (backend bisect_ppx_ng)))
+  (libraries data)
+  (instrumentation (backend bisect_ppx_ng))
+  (preprocess (pps ppx_deriving.show ppx_deriving.eq ppx_deriving.ord)))
 
-(library
-  (name bridge)
-  (modules bridge)
-  (libraries ocamlgraph processing model)
-  (instrumentation (backend bisect_ppx_ng)))
+; (library
+;   (name bridge)
+;   (modules bridge)
+;   (libraries ocamlgraph processing model)
+;   (instrumentation (backend bisect_ppx_ng)))

@@ -1,3 +1,5 @@
+open Data
+
 (** Basic monad operations *)
 module type BASIC = sig
   type 'a m
@@ -14,14 +16,15 @@ val ( let* ) :
 
 module Cell : sig
   (** Cell types *)
-  type datum = Cell_type.datum =
+  (* type datum = Data.datum *)
+   (* =
     | IntCell of int
     | StringCell of string
     | BoolCell of bool
-    | FloatCell of float
+    | FloatCell of float *)
 
   (** A cell can contain a value of any of the four types, or be missing. Same type as in Model *)
-  type t = Cell_type.t
+  type t = datumopt
   
   (** The type of a column in the table *)
   type kind = Int | Float | Bool | String
@@ -116,7 +119,19 @@ module Table : sig
   (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells).
     Raises [Invalid_argument] if no row is complete. *)
   val complete_rows_table : t -> t
-  
+
+  (* * Get the list of column names of the table
+  val columns : t -> string list
+
+  (** Get the list of row indices of the table *)
+  val rows : t -> int list
+
+  (** Given a list [l] of column names, returns a new table with only those columns. *)
+  val colslice : string list -> t -> t
+
+  (** Given a list [l] of row indices, returns a new table with only those rows. *)
+  val rowslice : int list -> t -> t *)
+
 end
 
 (** Grouping operations *)

@@ -2,8 +2,8 @@
 
 This folder holds three libraries:
 
-- `cell_type` holds only the type of one cell (`datum`, and `t = datum option`). `processing` and `model` both use it, so neither depends on the other.
-- `processing` reads a CSV file into a typed table, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R. `Processing.Cell` re-exports the types from `cell_type`.
+- `data` holds only the type of one cell (`datum`, and `t = datum option`). `processing` and `model` both use it, so neither depends on the other.
+- `processing` reads a CSV file into a typed table, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R. `Processing.Cell` re-exports the types from `data`.
 - `bridge` connects CSV files and the model. It builds the model's graph from CSV files (`Bridge.csvs_to_graph`) and turns the model's data (`Model.M.datamap`) into CSV text (`Bridge.datamap_to_csv`). It is a separate library because it needs both `processing` and `model`, which do not depend on each other. `Model` does no file reading or writing itself.
 
 ## 1. CSV format
@@ -45,7 +45,7 @@ Limits of the reader:
   (libraries processing))
 ```
 
-Then write `Processing.` before each name, or put `open Processing` at the top of the file. The `model` library in `src/mdag_model/dune` does not list `processing`; it lists `cell_type` for the shared cell type.
+Then write `Processing.` before each name, or put `open Processing` at the top of the file. The `model` library in `src/mdag_model/dune` does not list `processing`; it lists `data` for the shared cell type.
 
 To use the bridge as well, list `bridge` too (see section 8).
 
@@ -198,7 +198,7 @@ type Cell.datum =
 type Cell.t = Cell.datum option
 ```
 
-Both types are defined in `cell_type`, and `Cell.datum` is the same type as `Model.datum`, so the model can use a cell as it is (see section 8).
+Both types are defined in `data`, and `Cell.datum` is the same type as `Model.datum`, so the model can use a cell as it is (see section 8).
 
 To get the value out, match on the cell:
 
@@ -335,7 +335,7 @@ The first line of the text is the header names, followed by one line per sample.
 
 The file can then be read back with `Table.load`, for example to get the complete rows with `Table.complete_rows_table`.
 
-Going the other way, from a loaded table to the model, needs no bridge function and no conversion. `Model.datum` is `Processing.Cell.datum` (both are `Cell_type.datum`), and `Model.data` is a `datum iarray`, so each column of `t.columns` is already a `Model.dataopt` (a `datum option iarray`). It only has to be put in a map under its column name, as `src-test/test_model.ml` does for `X1`, `X2` and `X3`:
+Going the other way, from a loaded table to the model, needs no bridge function and no conversion. `Model.datum` is `Processing.Cell.datum` (both are `data.datum`), and `Model.data` is a `datum iarray`, so each column of `t.columns` is already a `Model.dataopt` (a `datum option iarray`). It only has to be put in a map under its column name, as `src-test/test_model.ml` does for `X1`, `X2` and `X3`:
 
 ```ocaml
 let t = Processing.Table.extract_table (Processing.Table.load "example1-missing_data.csv")
