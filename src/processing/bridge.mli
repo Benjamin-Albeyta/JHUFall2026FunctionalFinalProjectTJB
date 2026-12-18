@@ -7,7 +7,7 @@ val datamap_to_csv : string iarray -> Processing.datamap -> string
 
 (** [csvs_to_graph vertex_of_string vertex_path edge_path] Convert CSV files to a graph *)
 val csvs_to_graph :
-  (string -> Dag.Vertex.t) ->
+  (string -> Mgraph.Vertex.t) ->
   string ->
   string ->
-  (Dag.MDag.t, string) result
+  (Mgraph.MDag.t, string) result

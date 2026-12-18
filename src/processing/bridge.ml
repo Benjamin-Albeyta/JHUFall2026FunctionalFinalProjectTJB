@@ -1,8 +1,8 @@
 open Data
 open Processing
-open Dag
+open Mgraph
 
-module G = Dag.MDag
+module G = Mgraph.MDag
 
 let table_to_dataopt_map (t : Processing.Table.t) : Processing.dataopt_map =
   Seq.fold_left 

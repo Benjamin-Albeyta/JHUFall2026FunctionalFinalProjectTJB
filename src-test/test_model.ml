@@ -4,7 +4,7 @@ open Processing
 
 module GraphTests = struct
 
-  module G = Graph.Imperative.Digraph.Concrete(Dag.Vertex)
+  module G = Graph.Imperative.Digraph.Concrete(Mgraph.Vertex)
   module Vmap = Map.Make(G.V)
 
   (* Import the graph from the CSV files. *)

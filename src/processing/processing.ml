@@ -316,6 +316,6 @@ module Grouping = struct
 end
 
 
-module Vmap = Map.Make(Dag.Vertex)
+module Vmap = Map.Make(Mgraph.Vertex)
 type datamap = data Vmap.t
 type dataopt_map = dataopt Vmap.t

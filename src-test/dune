@@ -11,13 +11,13 @@
 (library
  (name test_model)
  (modules test_model)
- (libraries ounit2 ocamlgraph data processing bridge dag))
+ (libraries ounit2 ocamlgraph data processing bridge mgraph))
 
 (executable
   (name tests)
   (modules tests)
   (libraries ounit2
-    test_cpmf processing_tests))
+    test_cpmf processing_tests test_model))
 
 (rule
  (target (dir "_bisect"))
