@@ -313,6 +313,118 @@ module Table = struct
     if Iarray.length rows = 0 then
       invalid_arg "complete_rows_table: no complete rows in the table";
     {table with values = transpose_grid rows}
+
+  (** [transpose df] tranposes the table
+    |    | X1  | X2  |  A  |  B  |         |    |  1  |  2  |  3  |  4  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | X1 | "a" | "b" | "c" | "d" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | X2 | "e" | "f" | "g" | "h" |
+    | 3  | "c" | "g" | "k" | "o" |         | A  | "i" | "j" | "k" | "l" |
+    | 4  | "d" | "h" | "l" | "p" |         | B  | "m" | "n" | "o" | "p" |
+  *)
+  let transpose (df : 'a t) : 'a t =
+    let values_T = transpose_grid df.values in
+    { values = values_T
+    ; col_ids = df.row_ids
+    ; row_ids = df.col_ids
+    ; kinds = df.kinds }
+
+  let map (f : 'a -> 'b) (df : 'a t) : 'b t =
+    let f_values = Iarray.map (fun cvec -> Iarray.map (fun x -> f x) cvec) df.values
+    in {df with values = f_values}
+
+  let map_col (f : 'a iarray -> 'b iarray) (df : 'a t) : 'b t =
+    let f_values = Iarray.map (fun cvec -> f cvec ) df.values
+    in {df with values = f_values}
+
+  let map_row (f : 'a iarray -> 'b iarray) (df : 'a t) : 'b t =
+    df |> transpose |> map_col f
+
+  (** [fold_left_col f acc_arr df] fold [df]'s columns from left to right, element-wise.
+  This means:
+    + Let [row_i] be the [iarray] of [df]'s elements on row i, and [acc_i] be the
+    i-th element of [acc_arr].
+    + Apply [Iarray.fold_left f acc_i row_i] to get [res_i].
+    + Return the array [res_1; ...; res_n]
+  This looks like folding the column vector [acc_arr] onto columns of [df],
+  from the left.
+  *)
+  let fold_left_col
+    (f : 'acc -> 'a -> 'acc) (accrr : 'acc iarray) (df : 'a t) : 'acc iarray =
+    (* TODO *)
+    accrr
+
+  (** [fold_down_row f acc_arr df] fold [df]'s rows from the top to bottom, element-wise.
+  This means
+    - Let [col_i] be the [iarray] of [df]'s elements on col i, and [acc_i] be the
+    i-th element of [acc_arr].
+    - Apply [Iarray.fold_left f acc_i col_i] to get [res_i].
+    - Return the array [res_1; ...; res_n]
+  This looks like folding the row vector [acc_arr] onto rows of [df],
+  from top to bottom.
+  *)
+  let fold_down_row
+    (f : 'acc -> 'a -> 'acc) (accrr : 'acc iarray) (df : 'a t) : 'acc iarray =
+    (* TODO *)
+    accrr
+
+  (** [slice_col df lcol] return a new table [df'] with cols are the only cols in [lcol],
+  in that exact order.  This function could be used to permute column's positions.
+  Example: [slice_col df ["B"; "X2"]] gives
+    |    | X1  | X2  |  A  |  B  |         |    |  B  | X2  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 1  | "m" | "e" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "n" | "f" |
+    | 3  | "c" | "g" | "k" | "o" |         | 3  | "o" | "g" |
+    | 4  | "d" | "h" | "l" | "p" |         | 4  | "p" | "h" |
+  *)
+  let slice_col (df : 'a t) (col_ls : col list) : 'a t =
+    (* TODO *)
+    df
+
+  (** [slice_row df lrow] return a new table [df'] with rows are the only rows in [lrow],
+  in that exact order.  This function could be used to permute row's positions.
+  Example: [slice_row df ["3"; "2"; "4"]] gives
+    |    | X1  | X2  |  A  |  B  |         |    | X1  | X2  |  A  |  B  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 3  | "c" | "g" | "k" | "o" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "b" | "f" | "j" | "n" |
+    | 3  | "c" | "g" | "k" | "o" |         | 4  | "d" | "h" | "l" | "p" |
+    | 4  | "d" | "h" | "l" | "p" |                                       
+  *)
+  let slice_row (df : 'a t) (row_ls : string list) : 'a t =
+    (* TODO *)
+    df
+
+  (** Let [mask] be a Boolean [list] with length equal the number of columns in [df],
+  [booslice_col df mask] return a new table [df'] only the cols corresponding to the
+  [true] element in [mask], in that exact order.
+  Example: [booslice_col df [true ; false ; true ; false]] gives
+    |    | X1  | X2  |  A  |  B  |         |    | X1  |  A  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 1  | "a" | "i" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "b" | "j" |
+    | 3  | "c" | "g" | "k" | "o" |         | 3  | "c" | "k" |
+    | 4  | "d" | "h" | "l" | "p" |         | 4  | "d" | "l" |
+  *)
+  let booslice_col (df : 'a t) (mask : bool list) : 'a t =
+    (* TODO *)
+    df
+
+  (** Let [mask] be a Boolean [list] with length equal the number of rows in [df],
+  [booslice_row df mask] return a new table [df'] only the rows corresponding to the
+  [true] element in [mask], in that exact order.
+  Example: [booslice_row df [true ; false ; true ; false]] gives
+    |    | X1  | X2  |  A  |  B  |         |    | X1  | X2  |  A  |  B  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 1  | "a" | "e" | "i" | "m" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 3  | "c" | "g" | "k" | "o" |
+    | 3  | "c" | "g" | "k" | "o" |                                       
+    | 4  | "d" | "h" | "l" | "p" |                                       
+  *)
+  let booslice_row (df : 'a t) (mask : bool list) : 'a t =
+    (* TODO *)
+    df
  
 end
 
@@ -356,3 +468,11 @@ end
 module Vmap = Map.Make(Mgraph.Vertex)
 type datamap = data Vmap.t
 type dataopt_map = dataopt Vmap.t
+
+let datumopt_to_datum (x : datum option) : datum =
+  match x with
+  | Some x -> x
+  | None -> StringCell "NA"
+
+let dataoptmap_to_datamap (df : dataopt_map) : datamap =
+  Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df

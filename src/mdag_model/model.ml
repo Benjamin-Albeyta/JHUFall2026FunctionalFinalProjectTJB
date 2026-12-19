@@ -1,4 +1,6 @@
 open Data
+open Processing
+open Mgraph
 
 exception Invalid_input
 
@@ -8,30 +10,10 @@ module Joint = Pmf.Make(Make_Data(Datum))
 
 type dist = Prob of P.t | CondProb of CP.t
 (*
-
-module type DATAFRAME = sig
-  module Vmap : module type of Map.Make(Vertex) with type key = Vertex.t
-  type colid
-  type rowid = int
-  type 'a t
-  type 'a imatrix = 'a iarray iarray
-
-  val at : key list -> 'a iarray t -> 'a iarray iarray
-  val dataoptmap_to_datamap : ('a option) iarray t -> 'a iarray t
-  val statemap_to_jointstate : key list -> ('a iarray) t -> ('a iarray) list
-
-end
-
 module type STAT_MODEL = sig
-  type datum
-  type datamap = data Vmap.t
-  type dataopt_map = dataopt Vmap.t
-  type vertex = Vertex.t
-  type dist = Prob of P.t | CondProb of CP.t
   type t
 
-  val empty_datamap : datamap
-
+  val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
   val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
   val assign_statemap : vertex -> data -> datamap -> datamap
   val data_to_statemap : datamap -> datamap
@@ -46,32 +28,17 @@ end
 
 module type MAKE_STATMODEL =
   functor (Da : DATUM) (Ve : Graph.Sig.VERTEX) -> STAT_MODEL
-  with type d = datum and module V = Ve
+  (* with type d = datum and module V = Ve *)
 
 module Make_StatModel : MAKE_STATMODEL =
   functor (Da : DATUM) (V : Graph.Sig.VERTEX) -> struct
 
-  module V = V
-  module Vmap = Map.Make(V)
-  module P = Pmf.Make(Da)
-  module CP = Cpmf.Make(Make_Data(Da))(Da)
-  module Joint = Pmf.Make(Make_Data(Da))
-
-  type datum = Da.t
-  type datamap = data Vmap.t
-  type dataopt_map = dataopt Vmap.t
-  type vertex = V.t
-
-  type dist = Prob of P.t | CondProb of CP.t
-
-  (* [t] should be rewritten in graphical model implementation *)
   type t = Joint.t
-
-  let empty_datamap = Vmap.empty
 
   (* --------------------- Helper functions --------------------- *)
 
-  let to_list_find (v_ls : vertex list) (df : 'a iarray Vmap.t) : 'a iarray iarray =
+  let to_list_find (v_ls : vertex list) (df : 'a Table.t) : 'a Table.t =
+    Table.sli
     List.fold_right
       (fun v acc -> try (Vmap.find v df) :: acc with Not_found -> acc) v_ls []
     |> Iarray.of_list
@@ -79,13 +46,7 @@ module Make_StatModel : MAKE_STATMODEL =
 
   (* --------------------- Main functions --------------------- *)
 
-  let datumopt_to_datum (x : datum option) : datum =
-    match x with
-    | Some x -> x
-    | None -> StringCell "NA"
 
-  let dataoptmap_to_datamap (df : dataopt_map) : datamap =
-    Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
   
   let make_missing (pair_XR : (vertex * vertex) list) (din : datamap) : dataopt_map =
     let make_missing ((x, r) : vertex * vertex) : dataopt =

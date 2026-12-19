@@ -17,6 +17,7 @@ module Joint : module type of Pmf.Make(Make_Data(Datum))
 
 (** Either a function or a conditional function. *)
 type dist = Prob of P.t | CondProb of CP.t
+
 (*
 (**
   {1 Statistical Model}
@@ -54,11 +55,7 @@ module type STAT_MODEL = sig
     [to_list_find [v1;v4;v3] df] first finds the columns of values bound to those keys,
     e.g., [col1;col4;col3]. Then, with the assumption that these columns have equal
     length, turn the list of columns to the list of rows. *)
-  val to_list_find : vertex list -> 'a iarray Vmap.t -> 'a iarray iarray
-
-  (** Helper function converting data table of type [dataopt_map] to data table of type
-  [datamap]. Fail if input table has missing data. *)
-  val dataoptmap_to_datamap : dataopt_map -> datamap
+  val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
 
   (** Given a list [l] of vertex pairs [(Xi, Ri)] and fully observed data table [df],
   [make_missing l df] returns a data table with missing data by applying consistency rule.
@@ -110,7 +107,6 @@ module type MAKE_STATMODEL =
   with type datum = datum and module V = V
 
 module Make_StatModel : MAKE_STATMODEL 
-*)
 (*
 
 (**
@@ -281,4 +277,4 @@ module type SAMPLING = sig
   val mice_impute : dataopt_map -> t -> datamap
 
 end
-*)
+*)*)

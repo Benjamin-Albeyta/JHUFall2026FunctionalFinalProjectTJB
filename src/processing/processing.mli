@@ -169,15 +169,6 @@ module Table : sig
     Raises [Invalid_argument] if no row is complete. *)
   val complete_rows_table : Cell.t t -> Cell.t t
 
-  (** [map f df] apply function [f] to the table element-wise *)
-  val map : ('a -> 'b) -> 'a t -> 'b t
-
-  (** [map_col f df] apply function [f] to the columns of the table [df] *)
-  val map_col : ('a iarray -> 'b iarray) -> 'a t -> 'b t
-
-  (** [map_row f df] apply function [f] to the rows of the table [df] *)
-  val map_row : ('a iarray -> 'b iarray) -> 'a t -> 'b t
-
   (** [transpose df] tranposes the table
     |    | X1  | X2  |  A  |  B  |         |    |  1  |  2  |  3  |  4  |
     |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
@@ -187,6 +178,15 @@ module Table : sig
     | 4  | "d" | "h" | "l" | "p" |         | B  | "m" | "n" | "o" | "p" |
   *)
   val transpose : 'a t -> 'a t
+
+  (** [map f df] apply function [f] to the table element-wise *)
+  val map : ('a -> 'b) -> 'a t -> 'b t
+
+  (** [map_col f df] apply function [f] to the columns of the table [df] *)
+  val map_col : ('a iarray -> 'b iarray) -> 'a t -> 'b t
+
+  (** [map_row f df] apply function [f] to the rows of the table [df] *)
+  val map_row : ('a iarray -> 'b iarray) -> 'a t -> 'b t
 
   (** [fold_left_col f acc_arr df] fold [df]'s columns from left to right, element-wise.
   This means:
@@ -291,3 +291,6 @@ type datamap = data Vmap.t
 (** Similar to type [datamap], but value in [data] can be missing. *)
 type dataopt_map = dataopt Vmap.t
 
+(** Helper function converting data table of type [dataopt_map] to data table of type
+[datamap]. Fail if input table has missing data. *)
+val dataoptmap_to_datamap : dataopt_map -> datamap
