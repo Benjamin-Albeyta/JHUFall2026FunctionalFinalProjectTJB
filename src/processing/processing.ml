@@ -20,8 +20,6 @@ module ResultM : BASIC with type 'a m = ('a, string) result = struct
 end
 let ( let* ) = ResultM.bind
 
-
-
 module Cell = struct
   (* A cell can contain a value of any of the four types, or be missing. Same type as in Model*)
   (* include Data *)
@@ -48,7 +46,6 @@ module Cell = struct
     | Float -> "float"
     | Bool -> "bool"
     | String -> "string"  
-
   
   (** "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
   let kind_of_value (s : string) : kind = 
