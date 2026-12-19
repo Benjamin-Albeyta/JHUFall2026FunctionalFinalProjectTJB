@@ -1,13 +1,23 @@
 (** {1 Probability functions on Data} *)
 open Data
+open Processing
+open Mgraph
 
+(** Governing operations on non-negative function/probability distribution on [Datum].
+Example: p(V1), p(V2), ... *)
 module P : module type of Pmf.Make(Datum)
+
+(** Governing operations on non-negative indexed function/conditional probability
+distribution on [Datum] conditioned on [DatumIarray]. Example p(V1 | V2, V3). *)
 module CP : module type of Cpmf.Make(Make_Data(Datum))(Datum)
+
+(** Governing operations on non-negative function/probability distribution on
+[Data]. Example: the entire joint distribution p(V1, ..., Vn). *)
 module Joint : module type of Pmf.Make(Make_Data(Datum))
 
-(** {1 Variable (Vertex)} *)
+(** Either a function or a conditional function. *)
+type dist = Prob of P.t | CondProb of CP.t
 (*
-
 (**
   {1 Statistical Model}
 
@@ -34,58 +44,11 @@ module Joint : module type of Pmf.Make(Make_Data(Datum))
 *)
 module type STAT_MODEL = sig
 
-  (** Governing operations on data cell's value *)
-  (* module Datum : DATUM *)
-
-  (** Governing operations on variables/vertices *)
-  module V : Graph.Sig.VERTEX
-
-  (** Governing operations on maps on variables/vertices *)
-  module Vmap : module type of Map.Make(V)
-
-  (** Governing operations on non-negative function/probability distribution on [Datum].
-  Example: p(V1), p(V2), ... *)
-  module P : module type of Pmf.Make(Datum)
-
-  (** Governing operations on non-negative indexed function/conditional probability
-  distribution on [Datum] conditioned on [DatumIarray]. Example p(V1 | V2, V3). *)
-  module CP : module type of Cpmf.Make(Make_Data(Datum))(Datum)
-
-  (** Governing operations on non-negative function/probability distribution on
-  [Data]. Example: the entire joint distribution p(V1, ..., Vn). *)
-  module Joint : module type of Pmf.Make(Make_Data(Datum))
-
-  (** type of the data cell's value *)
-  type datum
-
-  (** [datamap] can be used to represent
-  (i) a statemap -- the map from vertices to the lists of all possible values,
-  (ii) a data table -- the map from vertices to data columns of those variables. *)
-  type datamap = data Vmap.t
-
-  (** Similar to type [datamap], but value in [data] can be missing. *)
-  type dataopt_map = dataopt Vmap.t
-
-  (** A graph vertex is also a variable and a column in the input data table *)
-  type vertex = V.t
-
-  (* * Comparable module for [data]
-  module DatumIarray : sig
-    type t = data
-    val compare : t -> t -> int
-  end
- *)
-
-  (** Either a function or a conditional function. *)
-  type dist = Prob of P.t | CondProb of CP.t
-
   (** The type of the parameterzation. For every statistical model,
   the joint distribution IS a parameterization.  This is a huge table.
   Graphical models reduce this table to smaller parameters due to additional constraints,
   and their implementations should rewrite this type to be more clever. *)
   type t
-
-  val empty_datamap : datamap
 
   (** Given a map [df] from keys to columns of values, a list of keys [v_ls],
     [to_list_find [v1;v4;v3] df] first finds the columns of values bound to those keys,
@@ -147,6 +110,7 @@ module type MAKE_STATMODEL =
   with type datum = datum and module V = V
 
 module Make_StatModel : MAKE_STATMODEL 
+*)
 (*
 
 (**
@@ -317,5 +281,4 @@ module type SAMPLING = sig
   val mice_impute : dataopt_map -> t -> datamap
 
 end
-*)
 *)

@@ -11,7 +11,7 @@ let test1 _ =
   assert_equal actual_csv csv_string 
 
 let test2 _ = 
-  let headers = Iarray.to_list table.headers in
+  let headers = Iarray.to_list table.col_ids in
   let kinds = Iarray.to_list (Table.column_types table) in
   let expected_headers = ["name"; "age"; "score"] in
   let expected_kinds = ["string"; "int"; "int"] in
@@ -66,7 +66,7 @@ let test10 _ =
   assert_equal (ResultM.return (Grouping.mapping_of_table table)) (Grouping.mapping_of_path "data.csv")
 
 let test11 _ =
-  let col = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.columns 0)) in
+  let col = Iarray.to_list (Iarray.map Cell.to_string (Iarray.get table.values 0)) in
   let expected_col = ["Alice"; "Bob"; "Charlie"] in
   assert_equal expected_col col
 
@@ -75,7 +75,7 @@ let test12 _ =
   let m = Table.table_to_pos_map t in
   let complete_t = Table.complete_rows_table t in
   let (_, _, rows) = Table.table_to_string complete_t in
-  assert_equal (Table.map_to_csv t.headers m) (Table.table_to_csv t);
+  assert_equal (Table.map_to_csv t.col_ids m) (Table.table_to_csv t);
   assert_equal (Ok ()) (Table.save "data_types_saved.csv" t);
   assert_equal (Ok ()) (Table.save_csv_string "data_types_saved.csv" (Table.table_to_csv t));
   assert_equal ("21") (Iarray.get (Iarray.get rows 0) 1);

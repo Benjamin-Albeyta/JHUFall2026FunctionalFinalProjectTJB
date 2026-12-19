@@ -6,6 +6,7 @@ module P = Pmf.Make(Datum)
 module CP = Cpmf.Make(Make_Data(Datum))(Datum)
 module Joint = Pmf.Make(Make_Data(Datum))
 
+type dist = Prob of P.t | CondProb of CP.t
 (*
 
 module type DATAFRAME = sig

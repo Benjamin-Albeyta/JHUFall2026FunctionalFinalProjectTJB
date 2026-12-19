@@ -4,10 +4,10 @@ open Mgraph
 
 module G = Mgraph.MDag
 
-let table_to_dataopt_map (t : Processing.Table.t) : Processing.dataopt_map =
+let table_to_dataopt_map (t : Cell.t Processing.Table.t) : Processing.dataopt_map =
   Seq.fold_left 
-    (fun acc (i, header) -> Processing.Vmap.add header (Iarray.get t.columns i) acc) 
-    Processing.Vmap.empty (Iarray.to_seqi t.headers)
+    (fun acc (i, header) -> Processing.Vmap.add header (Iarray.get t.values i) acc) 
+    Processing.Vmap.empty (Iarray.to_seqi t.col_ids)
 
 let datamap_to_csv (headers : string iarray) (dm : Processing.datamap) : string =
   let cols = Iarray.map 
