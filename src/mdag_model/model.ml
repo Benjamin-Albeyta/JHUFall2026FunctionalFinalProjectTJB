@@ -9,21 +9,21 @@ module CP = Cpmf.Make(Make_Data(Datum))(Datum)
 module Joint = Pmf.Make(Make_Data(Datum))
 
 type dist = Prob of P.t | CondProb of CP.t
-(*
+
 module type STAT_MODEL = sig
   type t
 
   val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
-  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
-  val assign_statemap : vertex -> data -> datamap -> datamap
-  val data_to_statemap : datamap -> datamap
+  (* val make_missing : (vertex * vertex) list -> datum Table.t -> datumopt Table.t *)
+  val assign_statemap : vertex -> data -> data Vmap.t -> data Vmap.t
+  val data_to_statemap : datum Table.t -> data Vmap.t
 
-  val get_random_params : datamap -> t
-  val fit_complete_case : datamap -> t
+  (* val get_random_params : datamap -> t *)
+  val fit_complete_case : datum Table.t -> t
 
   val get_joint : t -> Joint.t
-  val marginalize : vertex -> Joint.t -> P.t
-  val condition : vertex -> vertex list -> Joint.t -> CP.t
+  (* val marginalize : vertex -> Joint.t -> P.t
+  val condition : vertex -> vertex list -> Joint.t -> CP.t *)
 end
 
 module type MAKE_STATMODEL =
@@ -38,32 +38,35 @@ module Make_StatModel : MAKE_STATMODEL =
   (* --------------------- Helper functions --------------------- *)
 
   let to_list_find (v_ls : vertex list) (df : 'a Table.t) : 'a Table.t =
-    Table.sli
-    List.fold_right
+    Table.slice_col df v_ls |> Table.transpose
+    (* List.fold_right
       (fun v acc -> try (Vmap.find v df) :: acc with Not_found -> acc) v_ls []
     |> Iarray.of_list
-    |> cols_to_rows
+    |> cols_to_rows *)
 
   (* --------------------- Main functions --------------------- *)
 
-
-  
-  let make_missing (pair_XR : (vertex * vertex) list) (din : datamap) : dataopt_map =
+  (* let make_missing
+    (pair_XR : (vertex * vertex) list) (df_in : datum Table.t) : datumopt Table.t =
     let make_missing ((x, r) : vertex * vertex) : dataopt =
       Iarray.combine (Vmap.find x din) (Vmap.find r din)
       |> Iarray.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
     in
     List.fold_left (fun acc (x, r) -> Vmap.add x (make_missing (x, r)) acc)
-    Vmap.empty pair_XR
+    Vmap.empty pair_XR *)
 
-  let assign_statemap (v : vertex) (states : data) (dict : datamap) : datamap =
+  let assign_statemap (v : vertex) (states : data) (dict : data Vmap.t) : data Vmap.t =
      Vmap.add v states dict
 
-  let data_to_statemap (df : datamap) : datamap =
-    df |> Vmap.map (fun values -> 
-            Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values)))
+  let data_to_statemap (df : datum Table.t) : data Vmap.t =
+    let unique_vals = Table.map_col (fun vec -> iarray_unique Datum.compare vec) df
+    in
+    Iarray.fold_left (fun vmap v -> Vmap.add v (Table.get_col unique_vals v) vmap)
+    Vmap.empty df.col_ids
+    (* df |> Vmap.map (fun values -> 
+            Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values))) *)
 
-  let statemap_to_jointstate (ls : vertex list) (statemap : datamap) : data list =
+  (* let statemap_to_jointstate (ls : vertex list) (statemap : datamap) : data list =
     if not @@ List.for_all (fun v -> Vmap.mem v statemap) ls then
       raise Invalid_input (* All elements of [ls] must be in [statemap] *)
     else
@@ -79,36 +82,40 @@ module Make_StatModel : MAKE_STATMODEL =
         in
         List.fold_left (fun acc v -> cartesian_prod (Vmap.find v statemap) acc)
           last_vertex_states others
-        |> Iarray.to_list
+        |> Iarray.to_list *)
 
-  let get_random_params (statemap : datamap) : t =
+  (* let get_random_params (statemap : datamap) : t =
     let vertex_list =
       Vmap.fold (fun v _ acc -> v :: acc) statemap [] |> List.sort V.compare
     in
-    statemap |> statemap_to_jointstate vertex_list |> Joint.create_random
+    statemap |> statemap_to_jointstate vertex_list |> Joint.create_random *)
 
-  let fit_complete_case (df : datamap) : t =
-    let data_list =
+  let fit_complete_case (df : datum Table.t) : t =
+    (Table.sort_col df).values |> Iarray.to_list |> Joint.fit
+    (* let data_list =
       df |> Vmap.bindings
       |> List.sort (fun (vi, _) (vj, _) -> V.compare vi vj)
       |> List.map (fun (_, values) -> values)
       |> Iarray.of_list |> cols_to_rows |> Iarray.to_list
     in
-    Joint.fit data_list
+    Joint.fit data_list *)
 
   let get_joint (params : t) : Joint.t = params
 
-  let marginalize (v : vertex) (p : Joint.t) : P.t =
+  (* let marginalize (v : vertex) (p : Joint.t) : P.t =
     if Joint.equal p Joint.zero then
       P.zero (* p(ABC) = 0 implies p(A) = 0 *)
     else
-      P.zero (* TODO *)
+      (* TODO *)
+      P.zero
 
   let condition (v : vertex) (tail : vertex list) (p : Joint.t) : CP.t =
     if Joint.equal p Joint.zero then
       CP.zero (* p(ABC) = 0 implies p(A | B) = 0. Should be not-defined, but this for now *)
     else
-      CP.zero (* TODO *)
+      (* TODO *)
+      CP.zero
+      *)
 
 end
 
@@ -567,5 +574,4 @@ end
 
 module MakeDF : MAKEDF = functor (Com : COMPARABLE) -> struct
 end
-*)
 *)

@@ -93,7 +93,7 @@ end
 module Table : sig
 
   (** type of the column name, e.g., [string] *)
-  type col = string
+  type col = string [@@deriving eq, ord]
 
   (** type of the row name, e.g., [int] *)
   (* type row = int *)
@@ -260,6 +260,20 @@ module Table : sig
   *)
   val booslice_row : 'a t -> bool list -> 'a t
 
+  (** [get_col df c] returns the ['a iarray] corresponding to column [c] in [df] *)
+  val get_col : 'a t -> col -> 'a iarray
+
+  (** [get_row df r] returns the ['a iarray] corresponding to row [r] in [df] *)
+  val get_row : 'a t -> string -> 'a iarray
+
+  (** [sort_col df] returns a new [df'] with the columns sorted according to the
+  auto-derived compare rule of type [col]. *)
+  val sort_col : 'a t -> 'a t
+
+  (** [sort_row df] returns a new [df'] with the rows sorted according to the
+  auto-derived compare rule of type [string]. *)
+  val sort_row : 'a t -> 'a t
+
 end
 
 (** Grouping operations *)
@@ -294,3 +308,5 @@ type dataopt_map = dataopt Vmap.t
 (** Helper function converting data table of type [dataopt_map] to data table of type
 [datamap]. Fail if input table has missing data. *)
 val dataoptmap_to_datamap : dataopt_map -> datamap
+
+val iarray_unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray

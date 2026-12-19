@@ -18,7 +18,6 @@ module Joint : module type of Pmf.Make(Make_Data(Datum))
 (** Either a function or a conditional function. *)
 type dist = Prob of P.t | CondProb of CP.t
 
-(*
 (**
   {1 Statistical Model}
 
@@ -62,31 +61,39 @@ module type STAT_MODEL = sig
   For each [i] and each pair values [(xi, ri)],
   - If [ri == 1] then value [xi] is kept.
   - If [ri == 0] then replace [xi] with the missing value symbol.
-  Fail if any vertex in [l] is not a column in [df]. *)
-  val make_missing : (vertex * vertex) list -> datamap -> dataopt_map
+  Fail if any vertex in [l] is not a column in [df].
+  Example: [make_missing [["X1"; "R1"] ; ["X2"; "R2"]] df] gives
+    |    | X1  | X2  | R1  | R2  |         |    |  X1  |  X2  |
+    |----|-----|-----|-----|-----|         |----|------|------|
+    | 1  | "a" | "e" |  1  |  1  |         | 1  | "a"  | "e"  |
+    | 2  | "b" | "f" |  1  |  0  |   ==>   | 2  | "b"  | None |
+    | 3  | "c" | "g" |  0  |  1  |         | 3  | None | "g"  |
+    | 4  | "d" | "h" |  0  |  0  |         | 4  | None | None |
+  *)
+  (* val make_missing : (vertex * vertex) list -> datamap -> dataopt_map *)
 
   (** A statemap is a map from vertices to lists of their possible values.
   Given a statemap [s], a vertex [v] and a list [l] of possible values of [v],
   [assign_statemap v l s] returns a new statemap with all the bindings from [s],
   except that the binding of [v] is [l]. *)
-  val assign_statemap : vertex -> data -> datamap -> datamap
+  val assign_statemap : vertex -> data -> data Vmap.t -> data Vmap.t
 
   (** A statemap is a map from vertices to lists of their possible values.
   A data table is a map from vertices to lists of their possible values. column
   If [df] is a data table (= list of datum), [get_statemap df g] extracts unique values
   of each variable and returns the statemap. *)
-  val data_to_statemap : datamap -> datamap
+  val data_to_statemap : datum Table.t -> data Vmap.t
 
-  val statemap_to_jointstate : vertex list -> datamap -> data list
+  (* val statemap_to_jointstate : vertex list -> datamap -> data list *)
 
   (** Suppose [s] is a statemap - a map from vertices to lists of their possible values,
   e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
   [get_random_params s] returns a random parameterization.*)
-  val get_random_params : datamap -> t
+  (* val get_random_params : datamap -> t *)
 
   (** If [df] is a fully observed data table (a map from vertex to column of type [data]),
   [fit_complete_case df] returns a maximum likelihood estimate of the parameterization. *)
-  val fit_complete_case : datamap -> t
+  val fit_complete_case : datum Table.t -> t
 
   (** Given a paramterization [theta], [get_joint theta] returns the
   joint distribution {%latex: p_{\theta}(\mathbb{V})%} over all variables. *)
@@ -94,17 +101,16 @@ module type STAT_MODEL = sig
 
   (** Given a joint distribution [p], [marginalize v p] returns the
   probability distribution {%latex: p(V)%} over vertex [v]. *)
-  val marginalize : vertex -> Joint.t -> P.t
+  (* val marginalize : vertex -> Joint.t -> P.t *)
 
   (** Given a joint distribution [p], [get_cond_prob head tail p] returns the
   conditional distribution {%latex: p(head | tail)%}. *)
-  val condition : vertex -> vertex list -> Joint.t -> CP.t
+  (* val condition : vertex -> vertex list -> Joint.t -> CP.t *)
 
 end
 
 module type MAKE_STATMODEL =
   functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> STAT_MODEL
-  with type datum = datum and module V = V
 
 module Make_StatModel : MAKE_STATMODEL 
 (*
@@ -277,4 +283,4 @@ module type SAMPLING = sig
   val mice_impute : dataopt_map -> t -> datamap
 
 end
-*)*)
+*)

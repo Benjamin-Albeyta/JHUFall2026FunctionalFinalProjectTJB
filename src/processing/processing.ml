@@ -131,7 +131,7 @@ end
 
 module Table = struct
 
-  type col = string
+  type col = string [@@deriving eq, ord]
 
   type 'a t = {
     values : 'a iarray iarray ;
@@ -423,6 +423,20 @@ module Table = struct
     (* TODO *)
     df
  
+  let get_col (df : 'a t) (c : col) : 'a iarray =
+    Iarray.get (slice_col df [c]).values 0
+
+  let get_row (df : 'a t) (r : string) : 'a iarray =
+    get_col (transpose df) r
+
+  let sort_col (df : 'a t) : 'a t =
+    let sorted_col_ids = Iarray.sort compare_col df.col_ids in
+    slice_col df (Iarray.to_list sorted_col_ids)
+
+  let sort_row (df : 'a t) : 'a t =
+    let sorted_row_ids = Iarray.sort String.compare df.row_ids in
+    slice_row df (Iarray.to_list sorted_row_ids)
+
 end
 
 module Grouping = struct
@@ -473,3 +487,6 @@ let datumopt_to_datum (x : datum option) : datum =
 
 let dataoptmap_to_datamap (df : dataopt_map) : datamap =
   Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
+
+let iarray_unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
+  arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
