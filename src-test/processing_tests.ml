@@ -89,20 +89,115 @@ let test13 _ =
   assert_equal (Table.load "empty.csv") (Error "Empty CSV, No Header");
   assert_equal (Table.load "data_bad_shapes.csv") (Error "line 5: expected 5 fields")
 
-let series =
-  "Student tests" >::: [ "csv test" >:: test1;
-                         "column type test" >:: test2;
-                         "row test" >:: test3; 
-                         "read cell test from table" >:: test4;
-                         "read cell test from map" >:: test5;
-                         "missing cell test" >:: test6;
-                         "no missing cell test" >:: test7;
-                         "int cell test" >:: test8;
-                         "grouping test" >:: test9;
-                         "bindings test" >:: test10;
-                         "column test" >:: test11;
-                         "all missing test" >:: test13;
-                         "save test" >:: test12;]
+let test14 _ =
+  assert_equal [1; 2; 3] (iarray_unique Int.compare (Iarray.of_list [3; 2; 1; 3; 1; 2; 3]) |> Iarray.to_list)
+
+let test15 _ = 
+  assert_equal [1; 3] (iarray_booslice (Iarray.of_list [1; 2; 3; 4]) [true; false; true; false]  |> Iarray.to_list)
+
+let test16 _ =
+  let t = Table.load "data_types.csv" |> Table.extract_table in
+  assert_equal true (Table.is_normal t);
+  let extra_header =
+    {
+      t with col_ids = Iarray.append t.col_ids (Iarray.of_list ["extra"]);
+    }
+  in
+  assert_equal false (Table.is_normal extra_header);
+  let no_columns =
+    {
+      t with values = Iarray.of_list [];
+    }
+  in
+  assert_equal false (Table.is_normal no_columns);
+  assert_equal 5 (Table.ncols t);
+  let s = Table.slice_col t ["age"; "score"] in
+  assert_equal 2 (Table.ncols s);
+  assert_equal ["age"; "score"] (Iarray.to_list s.col_ids);
+  assert_equal true (Table.equal_col "age" "age");
+  assert_equal 0 (Table.compare_col "age" "age");
+  assert_equal t.values (Table.values t);
+  assert_equal (Some (Data.StringCell "Charlie")) (Table.find t 2 "name");
+  let s1 = Table.slice_row t ["3"; "1"] in
+  assert_equal 2 (Table.nrows s1);
+  assert_equal ["3"; "1"] (Iarray.to_list s1.row_ids);
+  assert_equal t.col_ids s1.col_ids;
+  let s2 = Table.booslice_row t [true; false; true] in
+  assert_equal ["1"; "3"] (Iarray.to_list s2.row_ids);
+  assert_equal 2 (Table.nrows s2);
+  let s3 = Table.booslice_col t [true; false; true; false; true] in
+  assert_equal ["name"; "score"; "gpa"] (Iarray.to_list s3.col_ids);
+  assert_equal 3 (Table.ncols s3);
+  assert_equal [Some (Data.IntCell 20); None; Some (Data.IntCell 21)] (Table.get_col t "age" |> Iarray.to_list);
+  assert_equal [Some (Data.StringCell "Bob")] (Table.get_row (Table.slice_col t ["name"]) "2" |> Iarray.to_list);
+  let s4 = Table.sort_col t in
+  assert_equal ["age"; "gpa"; "name"; "score"; "student"] (Iarray.to_list s4.col_ids);
+  assert_equal t (Table.sort_row (Table.slice_row t ["2"; "1"; "3"]));
+  let s5 = Table.map Cell.to_string t in
+  assert_equal ["Charlie"; "21"; "78"; "false"; "3.2"] (Table.get_row s5 "3" |> Iarray.to_list);
+  let s6 = Table.map_col (fun col -> Iarray.map (fun cell -> match cell with Some (Data.IntCell v) -> Some (Data.IntCell (v + 1)) | _ -> cell) col) t in
+  assert_equal [Some (Data.IntCell 21); None; Some (Data.IntCell 22)] (Table.get_col s6 "age" |> Iarray.to_list);
+  let s7 = Table.map_row (fun row -> Iarray.map (fun cell -> match cell with Some (Data.IntCell v) -> Some (Data.IntCell (v + 1)) | _ -> cell) row) t in
+  assert_equal [None; Some (Data.IntCell 21); Some (Data.IntCell 86); Some (Data.BoolCell true); Some (Data.FloatCell 3.1)] (Table.get_row s7 "1" |> Iarray.to_list);
+  let s8 = Table.fold_down_row (fun acc cell -> match cell with Some (Data.IntCell v) -> acc + v | _ -> acc) (Iarray.of_list [0; 0; 0; 0; 0]) t in
+  assert_equal [0; 41; 163; 0; 0] (Iarray.to_list s8);
+  let s9 = Table.fold_left_col (fun acc cell -> match cell with Some (Data.IntCell v) -> acc + v | _ -> acc) (Iarray.of_list [0; 0; 0]) t in
+  assert_equal [105; 0; 99] (Iarray.to_list s9)
+
+  let test17 _ =
+    let df = 
+      Vmap.empty
+      |> Vmap.add "X1" (Iarray.of_list [Some (Data.IntCell 3); None])
+      |> Vmap.add "X2" (Iarray.of_list [Some (Data.StringCell "a"); Some (Data.StringCell "b")])
+    in
+    let m = dataoptmap_to_datamap df in
+    assert_equal [Data.IntCell 3; Data.StringCell "NA"] (Vmap.find "X1" m |> Iarray.to_list);
+    assert_equal [Data.StringCell "a"; Data.StringCell "b"] (Vmap.find "X2" m |> Iarray.to_list)
+  
+  let test18 _ =
+    let t = Table.load "data_types.csv" |> Table.extract_table in
+    (* a file that does not exist *)
+    assert_bool "load missing file" (Result.is_error (Table.load "missing_file.csv"));
+    (* saving into a folder that does not exist *)
+    assert_bool "save into missing folder" (Result.is_error (Table.save "missing_folder/data_types_saved.csv" t));
+    (* extract_table on an Error *)
+    assert_raises (Invalid_argument "Table.extract_table: not a table") 
+      (fun () -> Table.extract_table (Result.error "not a table"));
+    (* map_to_csv: one cell cannot fill a row of two columns *)
+    assert_raises (Invalid_argument "Position map does not have a complete set of rows")
+      (fun () -> Table.map_to_csv (Iarray.of_list ["a"; "b"]) (Table.PosMap.singleton (0, 0) None));
+    (* map_to_csv: a map with no columns *)
+    assert_equal "" (Table.map_to_csv (Iarray.of_list [])Table.PosMap.empty);
+    (* No complete rows in the table *)
+    assert_raises (Invalid_argument "complete_rows_table: no complete rows in the table")
+      (fun () -> Table.complete_rows_table (Table.slice_row t ["1"; "2"]));
+    (* a table with no columns has no rows *)
+    assert_equal 0 (Table.nrows (Table.slice_col t []));
+    (* a column name that is not in the table *)
+    match Table.slice_col t ["nonexistent"] with
+    | exception e -> assert_equal "Processing.Invalid_input" (Printexc.to_string e)
+    | _ -> assert_failure "expected an exception for an unknow column"
+
+  let series =
+    "Student tests" >::: [ "csv test" >:: test1;
+                          "column type test" >:: test2;
+                          "row test" >:: test3; 
+                          "read cell test from table" >:: test4;
+                          "read cell test from map" >:: test5;
+                          "missing cell test" >:: test6;
+                          "no missing cell test" >:: test7;
+                          "int cell test" >:: test8;
+                          "grouping test" >:: test9;
+                          "bindings test" >:: test10;
+                          "column test" >:: test11;
+                          "all missing test" >:: test13;
+                          "save test" >:: test12;
+                          "unique test" >:: test14;
+                          "bool slice test" >:: test15;
+                          "normal table test" >:: test16;
+                          "datumopt test" >:: test17;
+                          "error handling test" >:: test18;
+                          ]
 (* 
                         
 

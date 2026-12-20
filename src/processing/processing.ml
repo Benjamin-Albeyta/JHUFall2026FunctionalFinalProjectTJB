@@ -224,15 +224,9 @@ module Table = struct
       (fun (ys, _) -> ResultM.return (List.rev ys))
   
   (* Transpose columns or rows in iarray *)
-  let transpose_grid (cols : 'a iarray iarray) : 'a iarray iarray =
-    let nrows = 
-      if Iarray.length cols = 0 
-        then 0
-      else Iarray.length (Iarray.get cols 0) 
-    in
+  let transpose_grid (nrows : int)(cols : 'a iarray iarray) : 'a iarray iarray =
     Iarray.init nrows 
-      (fun i -> Iarray.map 
-        (fun col -> Iarray.get col i) cols)
+      (fun i -> Iarray.map (fun col -> Iarray.get col i) cols)
   
   (** Load table of typed headers, columns, and rows *)
   let load (path : string) : (Cell.t) t ResultM.m =
@@ -314,15 +308,16 @@ module Table = struct
 
   (** Return a table with only the complete rows *)
   let complete_rows_table (table : Cell.t t) : Cell.t t =  
-    let rows = 
+    let mask = 
       rows table
+      |> Iarray.map (Iarray.for_all Cell.is_present)
       |> Iarray.to_list
-      |> List.filter (Iarray.for_all Cell.is_present) 
-      |> Iarray.of_list
     in
-    if Iarray.length rows = 0 then
+    if not (List.mem true mask) then
       invalid_arg "complete_rows_table: no complete rows in the table";
-    {table with values = transpose_grid rows}
+    { table with 
+      values = Iarray.map (fun col -> iarray_booslice col mask) table.values;
+      row_ids = iarray_booslice table.row_ids mask;}
 
   (** [transpose df] tranposes the table
     |    | X1  | X2  |  A  |  B  |         |    |  1  |  2  |  3  |  4  |
@@ -333,11 +328,13 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |         | B  | "m" | "n" | "o" | "p" |
   *)
   let transpose (df : 'a t) : 'a t =
-    let values_T = transpose_grid df.values in
-    { values = values_T
+    let nrows = Iarray.length df.row_ids in
+    { values = transpose_grid nrows df.values
     ; col_ids = df.row_ids
     ; row_ids = df.col_ids
-    ; kinds = df.kinds }
+    ; kinds = Iarray.init nrows (fun _ -> Cell.String) (* Placeholder for kinds, as they may not be meaningful after transposition *)
+    }
+    (* ; kinds = df.kinds } *)
 
   let map (f : 'a -> 'b) (df : 'a t) : 'b t =
     let f_values = Iarray.map (fun cvec -> Iarray.map (fun x -> f x) cvec) df.values
@@ -348,7 +345,7 @@ module Table = struct
     in {df with values = f_values}
 
   let map_row (f : 'a iarray -> 'b iarray) (df : 'a t) : 'b t =
-    df |> transpose |> map_col f
+    { (df |> transpose |> map_col f |> transpose) with kinds = df.kinds }
 
   (** [fold_left_col f acc_arr df] fold [df]'s columns from left to right, element-wise.
   This means:
@@ -374,7 +371,7 @@ module Table = struct
   *)
   let fold_down_row
     (f : 'acc -> 'a -> 'acc) (accrr : 'acc iarray) (df : 'a t) : 'acc iarray =
-    df.values |> transpose_grid
+    df.values |> transpose_grid (nrows df)
     |> Iarray.fold_left (fun acc col -> Iarray.map2 f acc col) accrr
 
   (** [slice_col df lcol] return a new table [df'] with cols are the only cols in [lcol],
@@ -414,18 +411,7 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |                                       
   *)
   let slice_row (df : 'a t) (row_ls : string list) : 'a t =
-    slice_col (transpose df) row_ls |> transpose
-    (* let row_index row_id =
-      match Iarray.find_index (fun id -> String.equal id row_id) df.row_ids with
-      | None -> raise Invalid_input
-      | Some i -> i
-    in
-    let idx = List.map row_index row_ls in
-    let pick col = Iarray.of_list (List.map (fun i -> Iarray.get col i) idx) in
-    { df with
-      values = Iarray.map pick df.values;
-      row_ids = Iarray.of_list row_ls
-    } *)
+    { (slice_col (transpose df) row_ls |> transpose) with kinds = df.kinds }
 
   (** Let [mask] be a Boolean [list] with length equal the number of columns in [df],
   [booslice_col df mask] return a new table [df'] only the cols corresponding to the
@@ -454,14 +440,8 @@ module Table = struct
     | 3  | "c" | "g" | "k" | "o" |                                       
     | 4  | "d" | "h" | "l" | "p" |                                       
   *)
-  let booslice_row (df : 'a t) (mask : bool list) : 'a t =
-    booslice_col (transpose df) mask
-    (* let keep arr =
-      List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
-      |> Iarray.of_list
-    in
-    { df with values = Iarray.map keep df.values;
-              row_ids = keep df.row_ids } *)
+  let booslice_row (df : 'a t) (mask : bool list) : 'a t =  
+    { (booslice_col (transpose df) mask |> transpose) with kinds = df.kinds }
  
   let get_col (df : 'a t) (c : col) : 'a iarray =
     Iarray.get (slice_col df [c]).values 0
