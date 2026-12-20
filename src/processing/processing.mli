@@ -28,6 +28,9 @@ module Cell : sig
   
   (** The type of a column in the table *)
   type kind = Int | Float | Bool | String
+
+  (** [what_kind x] returns the kind of [x]. Raise invalid input if x is [None] *)
+  val what_kind : t -> kind
   
   (** [is_missing value] Check if a value in a cell is missing when initially brought in from csv *)
   val is_missing : string -> bool
@@ -60,8 +63,6 @@ module Csv : sig
 end
 
 val iarray_unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray
-
-val iarray_booslice : 'a iarray -> bool list -> 'a iarray
 
 val arange : int -> int list
 
@@ -111,6 +112,10 @@ module Table : sig
     row_ids : string iarray ;
     kinds : Cell.kind iarray ;
   }
+
+  val empty : 'a t
+
+  val is_empty : 'a t -> bool
 
   (** [values df] returns the field [df.values] *)
   val values : 'a t -> 'a iarray iarray
@@ -173,10 +178,6 @@ module Table : sig
 
   (** [column_types table] Get the column types of a table as a string array *)
   val column_types : Cell.t t -> string iarray
-
-  (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells).
-    Raises [Invalid_argument] if no row is complete. *)
-  val complete_rows_table : Cell.t t -> Cell.t t
 
   (** [transpose df] tranposes the table
     |    | X1  | X2  |  A  |  B  |         |    |  1  |  2  |  3  |  4  |
@@ -282,6 +283,23 @@ module Table : sig
   (** [sort_row df] returns a new [df'] with the rows sorted according to the
   auto-derived compare rule of type [string]. *)
   val sort_row : 'a t -> 'a t
+
+  (** [complete_rows_table table] Return a new table with only the complete rows (no missing cells).
+    Raises [Invalid_argument] if no row is complete. *)
+  val complete_rows_table : Cell.t t -> Cell.t t
+
+  (** If [df] does not have missing data (complete data),
+  [unwrap_missing df] returns a new table with type [datumopt] unwrapped to [datum]. *)
+  val unwrap_missing : Cell.t t -> datum t
+
+  (** [add_a_col c arr df] add a new column to df if [c] is not already a column name of
+    [df], or substitute the current column corresponding to [c] of [df] with [arr]. *)
+  val add_a_col : col -> Cell.t iarray -> Cell.t t -> Cell.t t
+
+  (** [substitute_a_col c mask arr df] replace a column of [df] according to the
+  Boolean mask [mask] *)
+  val subtitute_a_col : col -> bool iarray -> Cell.t iarray
+                            -> Cell.t t -> Cell.t t
 
 end
 

@@ -2,6 +2,8 @@ exception Invalid_input
 
 open Data
 
+module Data = Make_Data(Datum)
+
 (** Basic Module Signature *)
 module type BASIC = sig
   type 'a m
@@ -46,6 +48,16 @@ module Cell = struct
     | Float -> "float"
     | Bool -> "bool"
     | String -> "string"  
+
+  let what_kind (a : t) : kind =
+    match a with
+    | None -> raise Invalid_input
+    | Some b ->
+      match b with
+      | IntCell x -> Int
+      | FloatCell x -> Float
+      | BoolCell x -> Bool
+      | StringCell x -> String
   
   (** "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
   let kind_of_value (s : string) : kind = 
@@ -130,14 +142,8 @@ end
 let iarray_unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
   arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
 
-(** Let [arr] be an iarray and [mask] be a Boolean [list] of equal length,
-return a new [iarray] with only the elements corresponding to the [true] elements
-in [mask], in that exact order.
-Example: if [arr = [1;2;3;4]] then [iarray_booslice arr [true ; false ; true ; false]]
-gives [1;3] *)
 let iarray_booslice (arr : 'a iarray) (mask : bool list) : 'a iarray =
-  List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
-  |> Iarray.of_list 
+  Data.booslice arr mask
 
 (* [arange n] return the list [[1; ...; n]] if [n > 0] else return empty list *)
 let arange (n : int) =
@@ -156,6 +162,17 @@ module Table = struct
     row_ids : string iarray ;
     kinds : Cell.kind iarray ;
   }
+
+  let empty : 'a t =
+    let iarray_empty = Iarray.of_list []
+    in
+      { values = Iarray.of_list [iarray_empty]
+      ; col_ids = iarray_empty
+      ; row_ids = iarray_empty
+      ; kinds = iarray_empty }
+
+  let is_empty (df : 'a t) : bool =
+    if Iarray.length df.values == 0 then true else false
 
   let values (df : 'a t) : 'a iarray iarray = df.values
 
@@ -306,19 +323,6 @@ module Table = struct
   (** Get the types of the columns in the table *)
   let column_types (t : Cell.t t) : string iarray = Iarray.map Cell.kind_to_string t.kinds
 
-  (** Return a table with only the complete rows *)
-  let complete_rows_table (table : Cell.t t) : Cell.t t =  
-    let mask = 
-      rows table
-      |> Iarray.map (Iarray.for_all Cell.is_present)
-      |> Iarray.to_list
-    in
-    if not (List.mem true mask) then
-      invalid_arg "complete_rows_table: no complete rows in the table";
-    { table with 
-      values = Iarray.map (fun col -> iarray_booslice col mask) table.values;
-      row_ids = iarray_booslice table.row_ids mask;}
-
   (** [transpose df] tranposes the table
     |    | X1  | X2  |  A  |  B  |         |    |  1  |  2  |  3  |  4  |
     |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
@@ -456,6 +460,59 @@ module Table = struct
   let sort_row (df : 'a t) : 'a t =
     let sorted_row_ids = Iarray.sort String.compare df.row_ids in
     slice_row df (Iarray.to_list sorted_row_ids)
+  
+  let unwrap_missing (df : Cell.t t) : datum t =
+    let is_no_missing =
+      map (fun x -> match x with None -> false | _ -> true) df
+      |> values |> Iarray.to_list |> Iarray.concat |> Iarray.for_all (fun x -> x)
+    in
+    if is_no_missing then
+      map (fun x -> datumopt_to_datum x) df
+    else
+      invalid_arg "complete_rows_table: no complete rows in the table"
+
+  (** Return a table with only the complete rows *)
+  let complete_rows_table (table : Cell.t t) : Cell.t t =  
+    let mask = 
+      rows table
+      |> Iarray.map (Iarray.for_all Cell.is_present)
+      |> Iarray.to_list
+    in
+    if not (List.mem true mask) then
+      invalid_arg "complete_rows_table: no complete rows in the table";
+    { table with 
+      values = Iarray.map (fun col -> iarray_booslice col mask) table.values;
+      row_ids = iarray_booslice table.row_ids mask;}
+
+  let add_a_col (c : col) (arr : Cell.t iarray) (df : Cell.t t) : Cell.t t =
+    if Iarray.mem c df.col_ids then    (* substitute an existing column *)
+      let col_id = index_of_col df c in
+      let updated_values =
+        Iarray.mapi (fun id vec -> if id == col_id then arr else vec) df.values
+      in
+      { df with values = updated_values}
+    else    (* add a new column *)
+      let c_kind = Iarray.get arr 0 |> Cell.what_kind in
+      let new_values = Iarray.append (Iarray.of_list [arr]) df.values
+      and new_col_ids = Iarray.append (Iarray.of_list [c]) df.col_ids
+      and new_kinds = Iarray.append (Iarray.of_list [c_kind]) df.kinds
+      in
+      { df with values = new_values ; col_ids = new_col_ids ; kinds = new_kinds}
+
+  let subtitute_a_col (c : col) (mask : bool iarray) (arr : Cell.t iarray) (df : Cell.t t)
+      : Cell.t t =
+      let col_c = get_col df c and n = nrows df in
+      let arr = Iarray.sub ~pos:0 ~len:n arr    (* Trim arr, in case it is longer than n *)
+      and mask = Iarray.sub ~pos:0 ~len:n mask    (* Trim mask, in case it is longer than n *)
+      in
+      let pairs = Iarray.combine col_c arr
+      in
+      let new_col_c =
+        Iarray.map2
+          (fun mask_i (col_c_i, arr_i) -> if mask_i then arr_i else col_c_i)
+          mask pairs
+      in
+      add_a_col c new_col_c df
 
 end
 
@@ -499,11 +556,6 @@ end
 module Vmap = Map.Make(Mgraph.Vertex)
 type datamap = data Vmap.t
 type dataopt_map = dataopt Vmap.t
-
-let datumopt_to_datum (x : datum option) : datum =
-  match x with
-  | Some x -> x
-  | None -> StringCell "NA"
 
 let dataoptmap_to_datamap (df : dataopt_map) : datamap =
   Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
