@@ -127,7 +127,17 @@ module Csv = struct
       Sys_error msg -> Error msg
 end
 
+let iarray_unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
+  arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
 
+(** Let [arr] be an iarray and [mask] be a Boolean [list] of equal length,
+return a new [iarray] with only the elements corresponding to the [true] elements
+in [mask], in that exact order.
+Example: if [arr = [1;2;3;4]] then [iarray_booslice arr [true ; false ; true ; false]]
+gives [1;3] *)
+let iarray_booslice (arr : 'a iarray) (mask : bool list) : 'a iarray =
+  List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
+  |> Iarray.of_list 
 
 module Table = struct
 
@@ -361,7 +371,8 @@ module Table = struct
   *)
   let fold_down_row
     (f : 'acc -> 'a -> 'acc) (accrr : 'acc iarray) (df : 'a t) : 'acc iarray =
-    df.values |> transpose_grid |> Iarray.fold_left (fun acc col -> Iarray.map2 f acc col) accrr
+    df.values |> transpose_grid
+    |> Iarray.fold_left (fun acc col -> Iarray.map2 f acc col) accrr
 
   (** [slice_col df lcol] return a new table [df'] with cols are the only cols in [lcol],
   in that exact order.  This function could be used to permute column's positions.
@@ -374,16 +385,19 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |         | 4  | "p" | "h" |
   *)
   let slice_col (df : 'a t) (col_ls : col list) : 'a t =
-    let col_arrays =
+    let selected_cols =
       List.fold_left 
         (fun acc col -> 
-          Iarray.append acc (Iarray.of_list [Iarray.get df.values (index_of_col df col)])
+          let next_col = (Iarray.of_list [Iarray.get df.values (index_of_col df col)])
+          in Iarray.append acc next_col
         ) 
-      (Iarray.of_list []) col_ls in
+      (Iarray.of_list []) col_ls
+    in
     { df with 
-    values = col_arrays; 
-    col_ids = Iarray.of_list col_ls; 
-    kinds = Iarray.map (fun col -> Iarray.get df.kinds (index_of_col df col)) (Iarray.of_list col_ls) 
+        values = selected_cols
+      ; col_ids = Iarray.of_list col_ls
+      ; kinds = Iarray.map (fun col ->
+          Iarray.get df.kinds (index_of_col df col)) (Iarray.of_list col_ls) 
     }
 
   (** [slice_row df lrow] return a new table [df'] with rows are the only rows in [lrow],
@@ -397,7 +411,8 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |                                       
   *)
   let slice_row (df : 'a t) (row_ls : string list) : 'a t =
-    let row_index row_id =
+    slice_col (transpose df) row_ls |> transpose
+    (* let row_index row_id =
       match Iarray.find_index (fun id -> String.equal id row_id) df.row_ids with
       | None -> raise Invalid_input
       | Some i -> i
@@ -407,7 +422,7 @@ module Table = struct
     { df with
       values = Iarray.map pick df.values;
       row_ids = Iarray.of_list row_ls
-    }
+    } *)
 
   (** Let [mask] be a Boolean [list] with length equal the number of columns in [df],
   [booslice_col df mask] return a new table [df'] only the cols corresponding to the
@@ -421,13 +436,9 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |         | 4  | "d" | "l" |
   *)
   let booslice_col (df : 'a t) (mask : bool list) : 'a t =
-    let keep arr = 
-      List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
-      |> Iarray.of_list 
-    in
-    { df with values = keep df.values;
-              col_ids = keep df.col_ids;
-              kinds = keep df.kinds }
+    { df with values = iarray_booslice df.values mask ;
+              col_ids = iarray_booslice df.col_ids mask ;
+              kinds = iarray_booslice df.kinds mask }
 
   (** Let [mask] be a Boolean [list] with length equal the number of rows in [df],
   [booslice_row df mask] return a new table [df'] only the rows corresponding to the
@@ -441,12 +452,13 @@ module Table = struct
     | 4  | "d" | "h" | "l" | "p" |                                       
   *)
   let booslice_row (df : 'a t) (mask : bool list) : 'a t =
-    let keep arr =
+    booslice_col (transpose df) mask
+    (* let keep arr =
       List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
       |> Iarray.of_list
     in
     { df with values = Iarray.map keep df.values;
-              row_ids = keep df.row_ids }
+              row_ids = keep df.row_ids } *)
  
   let get_col (df : 'a t) (c : col) : 'a iarray =
     Iarray.get (slice_col df [c]).values 0
@@ -512,6 +524,3 @@ let datumopt_to_datum (x : datum option) : datum =
 
 let dataoptmap_to_datamap (df : dataopt_map) : datamap =
   Vmap.map (fun ls -> Iarray.map datumopt_to_datum ls) df
-
-let iarray_unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
-  arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
