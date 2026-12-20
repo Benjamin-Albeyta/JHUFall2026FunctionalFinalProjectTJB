@@ -139,6 +139,13 @@ let iarray_booslice (arr : 'a iarray) (mask : bool list) : 'a iarray =
   List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
   |> Iarray.of_list 
 
+(* [arange n] return the list [[1; ...; n]] if [n > 0] else return empty list *)
+let arange (n : int) =
+  let rec arange' (m : int) (l : int list) =
+    if m == 0 then l else arange' (m-1) (m :: l)
+  in arange' n []
+
+
 module Table = struct
 
   type col = string [@@deriving eq, ord]
@@ -149,6 +156,8 @@ module Table = struct
     row_ids : string iarray ;
     kinds : Cell.kind iarray ;
   }
+
+  let values (df : 'a t) : 'a iarray iarray = df.values
 
   let is_normal (df : 'a t) : bool =
     let lengths = Iarray.map (fun c -> Iarray.length c) df.values in
@@ -225,12 +234,6 @@ module Table = struct
       (fun i -> Iarray.map 
         (fun col -> Iarray.get col i) cols)
   
-  (* [arange n] return the list [[1; ...; n]] if [n > 0] else return empty list *)
-  let arange (n : int) =
-    let rec arange' (m : int) (l : int list) =
-      if m == 0 then l else arange' (m-1) (m :: l)
-    in arange' n []
-
   (** Load table of typed headers, columns, and rows *)
   let load (path : string) : (Cell.t) t ResultM.m =
     (* Check if read_columns return Ok or Error *)

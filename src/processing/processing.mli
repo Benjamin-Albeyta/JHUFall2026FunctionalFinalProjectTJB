@@ -59,6 +59,12 @@ module Csv : sig
     string -> (string list * string list list, string) result
 end
 
+val iarray_unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray
+
+val iarray_booslice : 'a iarray -> bool list -> 'a iarray
+
+val arange : int -> int list
+
 (**
   - A data table is an indexed 2d array:
     - Indexed by column names
@@ -105,6 +111,9 @@ module Table : sig
     row_ids : string iarray ;
     kinds : Cell.kind iarray ;
   }
+
+  (** [values df] returns the field [df.values] *)
+  val values : 'a t -> 'a iarray iarray
 
   (** [is_normal df] returns [true] if and only if all are true:
     - the columns of [df] have the same length
@@ -308,5 +317,3 @@ type dataopt_map = dataopt Vmap.t
 (** Helper function converting data table of type [dataopt_map] to data table of type
 [datamap]. Fail if input table has missing data. *)
 val dataoptmap_to_datamap : dataopt_map -> datamap
-
-val iarray_unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray

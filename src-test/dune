@@ -11,7 +11,7 @@
 (library
  (name test_model)
  (modules test_model)
- (libraries ounit2 ocamlgraph data processing bridge mgraph))
+ (libraries ounit2 ocamlgraph data processing bridge mgraph model))
 
 (executable
   (name tests)

@@ -1,6 +1,8 @@
 open OUnit2
 open Data
 open Processing
+open Mgraph
+open Model
 
 module GraphTests = struct
 
@@ -67,23 +69,34 @@ end
 
 (* module StatModelTests = struct
 
-  open Model
   module G = Graph.Imperative.Digraph.Concrete(Vertex)
-  module M = Make_StatModel(Datum)(G.V)
-  module Vmap = M.Vmap
+  module M = StatModel
 
   (* Invariance test: when input data table contains no duplicates, the input data
   table (vertex -> columns) and the statemap (vertex -> list of possible states) equal. *)
   let test_data_to_statemap _ =
-    let missing_data = Vmap.empty
-      |> Vmap.add "X1" (Iarray.of_list [Some (IntCell 3); Some (IntCell 4)])
-      |> Vmap.add "X2" (Iarray.of_list [Some (StringCell "3"); Some (StringCell "b")])
+    let values =
+      Iarray.of_list [
+        Iarray.of_list [IntCell 3; IntCell 4]
+        ; Iarray.of_list [StringCell "3"; StringCell "b"]
+      ]
+      (* Vmap.empty
+      |> Vmap.add "X1" (Iarray.of_list [IntCell 3; IntCell 4])
+      |> Vmap.add "X2" (Iarray.of_list [StringCell "3"; StringCell "b"]) *)
     in
-    let complete_data = M.dataoptmap_to_datamap missing_data in
+    let complete_data : datum Table.t =
+      {
+        values = values
+        ; col_ids = Iarray.of_list ["X1"; "X2"]
+        ; row_ids = Iarray.of_list ["X1"; "X2"]
+        ; kinds = Iarray.of_list [Cell.Int; Cell.String]
+      }
+    in
     let statemap = M.data_to_statemap complete_data in
     assert_equal complete_data statemap;
     assert_equal (Iarray.of_list [IntCell 3; IntCell 4]) (Vmap.find "X1" statemap);
-    assert_equal (Iarray.of_list [StringCell "3"; StringCell "b"]) (Vmap.find "X2" statemap)
+    assert_equal (Iarray.of_list [StringCell "3"; StringCell "b"])
+                 (Vmap.find "X2" statemap)
 
   let test_makemissing _ =
     let true_data = Vmap.empty
@@ -97,26 +110,27 @@ end
     assert_equal (Iarray.of_list [None; Some (StringCell "b")]) (Vmap.find "X2" missing_data)
 
   let test_fit _ =
-    let true_data = Vmap.empty
+    let true_data =
+      Vmap.empty
       |> Vmap.add "X1"
         ([1; 1; 0; 0] |> List.map (fun x -> IntCell x) |> Iarray.of_list)
       |> Vmap.add "X2"
         ([1; 1; 1; 0] |> List.map (fun x -> StringCell (string_of_int x)) |> Iarray.of_list)
     in
     let dgp = true_data |> M.fit_complete_case |> M.get_joint in
-    let p_X2 = M.marginalize "X2" dgp in
-    let cp_X1_given_X2 = M.condition "X1" ["X2"] dgp in
+    (* let p_X2 = M.marginalize "X2" dgp in
+    let cp_X1_given_X2 = M.condition "X1" ["X2"] dgp in *)
 
-    assert_equal 0.50 (M.Joint.eval (Iarray.of_list [IntCell 1; StringCell "1"]) dgp);
-    assert_equal 0.25 (M.Joint.eval (Iarray.of_list [IntCell 1; StringCell "0"]) dgp);
-    assert_equal 0.25 (M.Joint.eval (Iarray.of_list [IntCell 0; StringCell "0"]) dgp);
-    assert_equal 0.00 (M.Joint.eval (Iarray.of_list [IntCell 0; StringCell "1"]) dgp);
-    assert_equal 0.00 (M.Joint.eval (Iarray.of_list [IntCell 999; StringCell "999"]) dgp);
+    assert_equal 0.50 (Joint.eval (Iarray.of_list [IntCell 1; StringCell "1"]) dgp)
+    ; assert_equal 0.25 (Joint.eval (Iarray.of_list [IntCell 1; StringCell "0"]) dgp)
+    ; assert_equal 0.25 (Joint.eval (Iarray.of_list [IntCell 0; StringCell "0"]) dgp)
+    ; assert_equal 0.00 (Joint.eval (Iarray.of_list [IntCell 0; StringCell "1"]) dgp)
+    ; assert_equal 0.00 (Joint.eval (Iarray.of_list [IntCell 999; StringCell "999"]) dgp)
 
-    assert_equal 0.75 (M.P.eval (StringCell "1") p_X2);
-    assert_equal 0.25 (M.P.eval (StringCell "0") p_X2);
-    assert_equal (2.0 /. 3.0)
-      (M.CP.evalxy (Iarray.of_list [StringCell "1"]) (IntCell 1) cp_X1_given_X2)
+    (* ; assert_equal 0.75 (P.eval (StringCell "1") p_X2)
+    ; assert_equal 0.25 (P.eval (StringCell "0") p_X2)
+    ; assert_equal (2.0 /. 3.0)
+      (CP.evalxy (Iarray.of_list [StringCell "1"]) (IntCell 1) cp_X1_given_X2) *)
 
   let series =
     "Stat Model tests" >::: [
@@ -125,7 +139,9 @@ end
       ; "fit" >:: test_fit
     ]
     
-end
+end *)
+
+(*
 
 module PipelineTests = struct
 

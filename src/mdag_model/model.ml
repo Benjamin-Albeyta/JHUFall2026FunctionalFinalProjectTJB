@@ -14,7 +14,7 @@ module type STAT_MODEL = sig
   type t
 
   val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
-  (* val make_missing : (vertex * vertex) list -> datum Table.t -> datumopt Table.t *)
+  val make_missing : (vertex * vertex) list -> datum Table.t -> datumopt Table.t
   val assign_statemap : vertex -> data -> data Vmap.t -> data Vmap.t
   val data_to_statemap : datum Table.t -> data Vmap.t
 
@@ -26,12 +26,10 @@ module type STAT_MODEL = sig
   val condition : vertex -> vertex list -> Joint.t -> CP.t *)
 end
 
-module type MAKE_STATMODEL =
-  functor (Da : DATUM) (Ve : Graph.Sig.VERTEX) -> STAT_MODEL
-  (* with type d = datum and module V = Ve *)
+(* module type MAKE_STATMODEL =
+  functor (Da : DATUM) (Ve : Graph.Sig.VERTEX) -> STAT_MODEL *)
 
-module Make_StatModel : MAKE_STATMODEL =
-  functor (Da : DATUM) (V : Graph.Sig.VERTEX) -> struct
+module StatModel : STAT_MODEL = struct
 
   type t = Joint.t
 
@@ -46,8 +44,24 @@ module Make_StatModel : MAKE_STATMODEL =
 
   (* --------------------- Main functions --------------------- *)
 
-  (* let make_missing
+  let make_missing
     (pair_XR : (vertex * vertex) list) (df_in : datum Table.t) : datumopt Table.t =
+    let make_miss_aux (xvec : datum iarray) (rvec : bool iarray) : datumopt iarray =
+      Iarray.map2 (fun x r -> if r == true then Some x else None) xvec rvec
+    in
+    let xs = List.map (fun (x, r) -> x) pair_XR
+    and rs = List.map (fun (x, r) -> r) pair_XR in
+    let data_xs = Table.slice_col df_in xs
+    and data_rs = Table.slice_col df_in rs
+      |> Table.map (fun ell -> match ell with BoolCell false -> false | _ -> true)
+    in
+    let values = Iarray.map2 (fun xvec rvec -> make_miss_aux xvec rvec)
+      data_xs.values data_rs.values
+    (* let length = Iarray.length (Iarray.get values 0) in
+    let kinds = Iarray.length (Iarray.get values 0) in *)
+    in
+      { data_xs with values = values }
+    (* let df_only_xs =  in
     let make_missing ((x, r) : vertex * vertex) : dataopt =
       Iarray.combine (Vmap.find x din) (Vmap.find r din)
       |> Iarray.map (fun (x', r') -> match r' with BoolCell false -> None | _ -> Some x')
@@ -119,36 +133,51 @@ module Make_StatModel : MAKE_STATMODEL =
 
 end
 
-(*
-
 module type GRAPHICAL_MODEL = sig
-  include STAT_MODEL
   (* module G : Graph.Sig.G *)
-  module G : module type of Graph.Imperative.Digraph.Concrete(V)
+  module G : module type of Graph.Imperative.Digraph.Concrete(Vertex)
   (* module Topo : Graph.Topological.G *)
   module Topo : module type of Graph.Topological.Make(G)
+  type t
   val list_vertices : G.t -> vertex list
-  val get_random_params : datamap -> G.t -> t
-  val fit_complete_case : datamap -> G.t -> t
-  val get_joint : G.t -> t -> Joint.t
+  val parent_of : vertex -> G.t -> vertex list
+  val children_of : vertex -> G.t -> vertex list
+  val markov_blanket_of : vertex -> G.t -> vertex list
+  val markov_pillow_of : vertex -> G.t -> vertex list
+  (* val get_random_params : datamap -> G.t -> t *)
+  val fit_complete_case : datum Table.t -> G.t -> t
+  (* val get_joint : G.t -> t -> Joint.t *)
 end
 
-module type MAKE_DAGMODEL =
-  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL
-  with module Datum = Datum and module V = V
+(* module type MAKE_DAGMODEL =
+  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL *)
 
-module Make_DAGModel : MAKE_DAGMODEL =
-  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> struct
-
-  include Make_StatModel(Datum)(V)
+module DAG_Model : GRAPHICAL_MODEL = struct
+  
+  module G = Graph.Imperative.Digraph.Concrete(Vertex)
+  module Topo = Graph.Topological.Make(G)
 
   type t = dist Vmap.t
 
-  module G = Graph.Imperative.Digraph.Concrete(V)
-  module Topo = Graph.Topological.Make(G)
-
-  (* Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
   let list_vertices (g : G.t) : vertex list = Topo.fold (fun v acc -> v :: acc) g []
+
+  let parent_of (v : vertex) (g : G.t) : vertex list =
+    G.pred_e g v |> List.map (fun ed -> G.E.src ed)
+  
+  let children_of (v : vertex) (g : G.t) : vertex list =
+    G.succ_e g v |> List.map (fun ed -> G.E.dst ed)
+
+  let markov_blanket_of (v : vertex) (g : G.t) : vertex list =
+    let parents_of_children_of_v = 
+      List.map (fun w -> parent_of w g) (children_of v g) |> List.flatten
+      |> List.sort_uniq Vertex.compare
+    in
+    List.filter (fun w -> not (Vertex.equal w v)) parents_of_children_of_v
+
+  let markov_pillow_of (v : vertex) (g : G.t) : vertex list =
+    let mb_v = markov_blanket_of v g
+    and prec_v = G.pred g v
+    in List.filter (fun w -> List.mem w prec_v) mb_v
 
   (* let get_zero_dgp (g : G.t) : t =
     let vertices = get_vertices g in
@@ -159,7 +188,7 @@ module Make_DAGModel : MAKE_DAGMODEL =
     |> List.map (fun (v, pa) -> (v, if pa then CondProb CP.zero else Prob P.zero))
     |> Vmap.of_list *)
 
-  let get_random_params(statemap : datamap) (g : G.t) : t =
+  (* let get_random_params(statemap : datamap) (g : G.t) : t =
     (* [get_parent_states pa_ls] returns the map from [vertex] to all possible values
     of its parents.
     Example, let d contain "X1" -> [1;2;3], "X2" -> ["a";"b";"c"], "X3" -> [4;5],
@@ -190,27 +219,31 @@ module Make_DAGModel : MAKE_DAGMODEL =
           CondProb (CP.create_random pa_states v_states)
         )
       | _, _ -> None
-    ) pa_statemap (Vmap.map Iarray.to_list statemap)
+    ) pa_statemap (Vmap.map Iarray.to_list statemap) *)
 
-  let fit_complete_case (df : datamap) (g : G.t) : t =
-    (* df is a map from vertex to column *)
-    let vertices = list_vertices g in
+  let fit_complete_case (df : datum Table.t) (g : G.t) : t =
+    (* Fit a [dist] object for [v], which is the distribution p(v) if v has no parent,
+      or p(v | pa(v)) where pa(v) is the set of parents of [v]. *)
     let fit_v (v : vertex) : dist =
-      let pa = G.succ g v in
-      if List.is_empty pa then
-        let df_v = Vmap.find v df in
-        Prob (P.fit (Iarray.to_list df_v))
+      let data_v = Table.get_col df v
+      and pa_v = parent_of v g
+      in
+      if List.is_empty pa_v then
+        Prob (P.fit (Iarray.to_list data_v))
       else
-        let df_v = Vmap.find v df
-        and df_pa = to_list_find pa df in
-        CondProb (CP.fit (List.combine (Iarray.to_list df_pa) (Iarray.to_list df_v)))
+        let data_pa_v = Table.slice_col df pa_v |> Table.values in
+        let training_data = Iarray.map2 (fun a b -> (a, b)) data_pa_v data_v
+        in CondProb (CP.fit (Iarray.to_list training_data))
     in
-    List.fold_left (fun acc v -> Vmap.add v (fit_v v) acc) Vmap.empty vertices
+    List.fold_left (fun acc v -> Vmap.add v (fit_v v) acc) Vmap.empty (list_vertices g)
 
-  let get_joint (g : G.t) (params : t) : Joint.t = 
-    Joint.zero (* TODO *)
+  (* TODO *)
+  (* let get_joint (g : G.t) (params : t) : Joint.t = 
+    Joint.zero  *)
 
 end
+
+(*
 
 module MakeDagModel : MAKEDAGMODEL = functor
   (Datum : DATUM) (V : Graph.Sig.VERTEX)
@@ -517,61 +550,4 @@ end
 
 module G = Graph.Imperative.Digraph.Concrete(Vertex)
 module M = MakeDagModel(Datum)(G.V)
-*)
-
-(*
-let g =
-  match Bridge.csvs_to_graph
-    (fun s -> s)
-    "path/to/vertices.csv" (*Completely random locations for hypothetical where file paths should be*)
-    "path/to/edges.csv"
-  with
-  | Ok graph -> graph
-  | Error message ->
-      failwith ("Failed to load graph: " ^ message) 
-
-let sdict = M.get_statemap g
-
-let dgp = M.get_random_dgp sdict g
-
-let output_data = M.sample 10 g dgp *)
-
-(* module type MDAG_MAKE = functor
-  (XData : MISSINGDATA) (Indi : INDICATOR) (Mdag : module type of Mdag)
-  -> ABSTRACT_MODEL
-
-module Make : MAKE = functor
-  (XData : MISSINGDATA) (Indi : INDICATOR) (Mdag : module type of Mdag)
-  -> struct
-
-  type r = Indi.t
-  type x = XData.t
-  type graph = Mdag.t
-  
-  module Param = Map.Make(String)
-  (** [string] to [prob] is the parameterization *)
-  type t = Cpmf.t Param.t
-
-  let parameterization xs rs g =
-  
-  module Data = Data
-  type data = Data.t
-end *)
-
-(** {2 Definition of `Model`} *)
-
-(* 
-
-(**
-  [MAKEDF] is a functor that turn a module of X(1) variables and a module of R variables
-  to the module of DAG model over {X(1), R}, with the PM factorization.
-*)
-module type MAKEDF = functor (Xx : COMPARABLE) (Rr : COMPARABLE) -> MODEL with
-  type d = Com.t and
-  type ngram = (Com.t list) * Com.t
-  
-end
-
-module MakeDF : MAKEDF = functor (Com : COMPARABLE) -> struct
-end
 *)

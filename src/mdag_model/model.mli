@@ -70,7 +70,7 @@ module type STAT_MODEL = sig
     | 3  | "c" | "g" |  0  |  1  |         | 3  | None | "g"  |
     | 4  | "d" | "h" |  0  |  0  |         | 4  | None | None |
   *)
-  (* val make_missing : (vertex * vertex) list -> datamap -> dataopt_map *)
+  val make_missing : (vertex * vertex) list -> datum Table.t -> datumopt Table.t
 
   (** A statemap is a map from vertices to lists of their possible values.
   Given a statemap [s], a vertex [v] and a list [l] of possible values of [v],
@@ -109,11 +109,7 @@ module type STAT_MODEL = sig
 
 end
 
-module type MAKE_STATMODEL =
-  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> STAT_MODEL
-
-module Make_StatModel : MAKE_STATMODEL 
-(*
+module StatModel : STAT_MODEL 
 
 (**
   {1 Graphical Model}
@@ -147,16 +143,34 @@ module Make_StatModel : MAKE_STATMODEL
 *)
 module type GRAPHICAL_MODEL = sig
 
-  include STAT_MODEL
   (* module G : Graph.Sig.G *)
-  module G : module type of Graph.Imperative.Digraph.Concrete(V)
+  module G : module type of Graph.Imperative.Digraph.Concrete(Vertex)
   (* module Topo : Graph.Topological.G *)
   module Topo : module type of Graph.Topological.Make(G)
 
-  val list_vertices : G.t -> vertex list
-  (** Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
+  type t
 
-  val get_random_params : datamap -> G.t -> t
+  (** Given a DAG [g], return the vertex list of [g]. The list is ordered topologically. *)
+  val list_vertices : G.t -> vertex list
+
+  (** Return the list of parents of [v] in the DAG [g] *)
+  val parent_of : vertex -> G.t -> vertex list
+
+  (** Return the list of children of [v] in the DAG [g] *)
+  val children_of : vertex -> G.t -> vertex list
+
+  (** Return the Markov blanket of vertex [v] in the graph [g], denoted {%latex: mb(v)%}.
+  In a DAG, the Markov blanket of v is the vertex set
+  {%latex: pa(ch(v)) \setminus \{v\})%}, where {%latex: ch(v)%} is the set of children
+  of v, and the parents of a set {%latex: pa(S) = \cup_{s \in S} pa(s)%} is the union
+  of parents of its elements. *)
+  val markov_blanket_of : vertex -> G.t -> vertex list
+
+  (** Return the Markov pillow of vertex [v] in the graph [g], where
+  Markov pillow is the Markov blanket intersecting the precedent of [v] according to
+  a topological ordering, {%latex: mp(v) = mb(v) \cap prec(v)%}. *)
+  val markov_pillow_of : vertex -> G.t -> vertex list
+
   (** Suppose [s] is a statemap - a map from vertices to lists of their possible values,
   e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
   [get_random_params s g] returns a random parameterization Markov to the graph [g].
@@ -164,27 +178,22 @@ module type GRAPHICAL_MODEL = sig
   p(v | pa) involved are positive for all values of [v] and [pa].
   For example, if [v2] is the only parent of [v1],
   then that means [p(v1|v2) > 0] for all values of [v1], [v2]. *)
+  (* val get_random_params : datamap -> G.t -> t *)
 
-  val fit_complete_case : datamap -> G.t -> t
   (** If [df] is a fully observed data table (a map from vertex to column of type [data]),
   and [g] is a graph, [fit_complete_case df g] returns a maximum likelihood estimate
   of the parameterization relative to the graph [g]. *)
+  val fit_complete_case : datum Table.t -> G.t -> t
 
-  val get_joint : G.t -> t -> Joint.t
   (** Given a paramterization [theta] and a graph [g], [get_joint theta] returns the
   joint distribution {%latex: p_{\theta}(\mathbb{V})%} over all variables. *)
-
-  val markov_pillow : vertex -> vertex list
-
-  val markov_blanket : vertex -> vertex list
+  (* val get_joint : G.t -> t -> Joint.t *)
 
 end
 
-module type MAKE_DAGMODEL =
-  functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL
-  with module Datum = Datum and module V = V
+module DAG_Model : GRAPHICAL_MODEL
 
-module Make_DAGModel : MAKE_DAGMODEL 
+(*
 
 (**
   {1 Sampling}
