@@ -1,4 +1,9 @@
 open Processing
+open Mgraph
+
+module DAG : module type of Make_DAG(Vertex)
+module UG : module type of Make_UG(Vertex)
+
 (** [table_to_dataopt_map t] Convert a table to a dataopt_map. *)
 val table_to_dataopt_map : Cell.t Processing.Table.t -> Processing.dataopt_map
 
@@ -11,4 +16,4 @@ val csvs_to_graph :
   (string -> Mgraph.Vertex.t) ->
   string ->
   string ->
-  (Mgraph.MDag.t, string) result
+  (DAG.graph, string) result

@@ -29,8 +29,11 @@ module Cell : sig
   (** The type of a column in the table *)
   type kind = Int | Float | Bool | String
 
+  (** [what_kind x] returns the kind of [x]. *)
+  val what_kind : datum -> kind
+
   (** [what_kind x] returns the kind of [x]. Raise invalid input if x is [None] *)
-  val what_kind : t -> kind
+  val what_kind_opt : t -> kind
   
   (** [is_missing value] Check if a value in a cell is missing when initially brought in from csv *)
   val is_missing : string -> bool
@@ -63,8 +66,6 @@ module Csv : sig
 end
 
 val iarray_unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray
-
-val arange : int -> int list
 
 (**
   - A data table is an indexed 2d array:

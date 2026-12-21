@@ -1,6 +1,9 @@
 open OUnit2
 open Processing
 
+open Data
+module D = Make_Data(Datum)
+
   
 let table = Table.load "data.csv" |> Table.extract_table
 let map = Table.table_to_pos_map table
@@ -93,7 +96,7 @@ let test14 _ =
   assert_equal [1; 2; 3] (iarray_unique Int.compare (Iarray.of_list [3; 2; 1; 3; 1; 2; 3]) |> Iarray.to_list)
 
 let test15 _ = 
-  assert_equal [1; 3] (iarray_booslice (Iarray.of_list [1; 2; 3; 4]) [true; false; true; false]  |> Iarray.to_list)
+  assert_equal [1; 3] (D.booslice (Iarray.of_list [1; 2; 3; 4]) [true; false; true; false]  |> Iarray.to_list)
 
 let test16 _ =
   let t = Table.load "data_types.csv" |> Table.extract_table in

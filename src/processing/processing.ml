@@ -49,15 +49,17 @@ module Cell = struct
     | Bool -> "bool"
     | String -> "string"  
 
-  let what_kind (a : t) : kind =
-    match a with
-    | None -> raise Invalid_input
-    | Some b ->
-      match b with
+  let what_kind (a : datum) : kind =
+      match a with
       | IntCell x -> Int
       | FloatCell x -> Float
       | BoolCell x -> Bool
       | StringCell x -> String
+
+  let what_kind_opt (a : t) : kind =
+    match a with
+    | None -> raise Invalid_input
+    | Some b -> what_kind b
   
   (** "20" -> Int, "3.5" -> Float, "true" -> Bool, anything else -> String *)
   let kind_of_value (s : string) : kind = 
@@ -140,17 +142,10 @@ module Csv = struct
 end
 
 let iarray_unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
-  arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
+  Data.unique compare arr
 
 let iarray_booslice (arr : 'a iarray) (mask : bool list) : 'a iarray =
   Data.booslice arr mask
-
-(* [arange n] return the list [[1; ...; n]] if [n > 0] else return empty list *)
-let arange (n : int) =
-  let rec arange' (m : int) (l : int list) =
-    if m == 0 then l else arange' (m-1) (m :: l)
-  in arange' n []
-
 
 module Table = struct
 
@@ -257,7 +252,7 @@ module Table = struct
       (List.combine kinds (List.combine names cols)) in
     (* Convert typed columns to immutable array and rows *)
     let columns = Iarray.of_list typed_cols in
-    let row_ids = Iarray.get columns 0 |> Iarray.length |> arange |> Iarray.of_list
+    let row_ids = Iarray.get columns 0 |> Iarray.length |> Data.arange |> Iarray.of_list
                   |> Iarray.map (fun id -> string_of_int id)
     in ResultM.return {
       values = columns ;
@@ -492,7 +487,7 @@ module Table = struct
       in
       { df with values = updated_values}
     else    (* add a new column *)
-      let c_kind = Iarray.get arr 0 |> Cell.what_kind in
+      let c_kind = Iarray.get arr 0 |> Cell.what_kind_opt in
       let new_values = Iarray.append (Iarray.of_list [arr]) df.values
       and new_col_ids = Iarray.append (Iarray.of_list [c]) df.col_ids
       and new_kinds = Iarray.append (Iarray.of_list [c_kind]) df.kinds

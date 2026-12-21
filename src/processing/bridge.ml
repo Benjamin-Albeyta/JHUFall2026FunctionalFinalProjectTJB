@@ -2,7 +2,8 @@ open Data
 open Processing
 open Mgraph
 
-module G = Mgraph.MDag
+module DAG = Make_DAG(Vertex)
+module UG = Make_UG(Vertex)
 
 let table_to_dataopt_map (t : Cell.t Processing.Table.t) : Processing.dataopt_map =
   Seq.fold_left 
@@ -29,7 +30,7 @@ let datamap_to_csv (headers : string iarray) (dm : Processing.datamap) : string 
 
 let csvs_to_graph
   (vertex_of_string : string -> vertex) (vertex_path : string) (edge_path : string)
-  : (G.t, string) result =
+  : (DAG.graph, string) result =
   
   (* Read the first column of the vertex CSV. *)
   let read_vertices (path : string) : (vertex list, string) result =
@@ -71,22 +72,22 @@ let csvs_to_graph
       match read_edges edge_path with
       | Error msg -> Error msg
       | Ok edges ->
-          let g = G.create () in
+          let g = DAG.G.create () in
 
           (* Add all explicitly listed vertices. *)
-          List.iter (G.add_vertex g) vertices;
+          List.iter (DAG.G.add_vertex g) vertices;
 
           (* Add the directed edges. *)
           List.iter (fun (src, dst) ->
 
             (* Ensure both endpoints exist. *)
-            if not (G.mem_vertex g src) then
-              G.add_vertex g src;
+            if not (DAG.G.mem_vertex g src) then
+              DAG.G.add_vertex g src;
 
-            if not (G.mem_vertex g dst) then
-              G.add_vertex g dst;
+            if not (DAG.G.mem_vertex g dst) then
+              DAG.G.add_vertex g dst;
 
-            G.add_edge g src dst
+            DAG.G.add_edge g src dst
           ) edges;
 
           Ok g

@@ -10,6 +10,11 @@ type data = datum iarray
 type datumopt = datum option
 type dataopt = datumopt iarray
 
+let datumopt_to_datum (x : datum option) : datum =
+  match x with
+  | Some x -> x
+  | None -> StringCell "NA"
+
 module type DATUM = sig
   type t = datum
   val to_string : t -> string
@@ -38,9 +43,11 @@ module type DATA = sig
 
   val cartesian_prod : 'a iarray -> 'a iarray iarray -> 'a iarray iarray
   val cols_to_rows : 'a iarray iarray -> 'a iarray iarray
-  val binary_filter : bool iarray -> 'a iarray -> 'a iarray
+  val booslice : 'a iarray -> bool list -> 'a iarray
   val substitute : bool iarray -> 'a iarray -> 'a iarray -> 'a iarray
-  val unwrap_opt_2darray : 'a -> ('a option) iarray iarray -> 'a iarray iarray
+  (* val unwrap_opt_2darray : 'a -> ('a option) iarray iarray -> 'a iarray iarray *)
+  val arange : int -> int list
+  val unique : ('a -> 'a -> int) -> 'a iarray -> 'a iarray
 end
 
 module type MAKE_DATA = functor (Datum : DATUM) -> DATA
@@ -68,15 +75,10 @@ module Make_Data : MAKE_DATA = functor (Datum : DATUM) -> struct
       (fun i -> Iarray.map 
         (fun col -> Iarray.get col i) column_iarr)
 
-  let binary_filter (mask : bool iarray) (iarr : 'a iarray) : 'a iarray =
-    if Iarray.length iarr <> Iarray.length mask then
-      raise Invalid_input (* Iarray.of_list []   error *)
-    else
-      Iarray.combine iarr mask
-      |> Iarray.to_list
-      |> List.filter (fun (_, boo) -> boo) |> List.map (fun (a, boo) -> a)
-      |> Iarray.of_list
-
+  let booslice (arr : 'a iarray) (mask : bool list) : 'a iarray =
+    List.filteri (fun i _ -> List.nth mask i) (Iarray.to_list arr)
+    |> Iarray.of_list 
+  
   let substitute (mask : bool iarray) (iarr : 'a iarray) (sub : 'a iarray) : 'a iarray =
     if (Iarray.length iarr) <> (Iarray.length mask) then
       raise Invalid_input (* Iarray.of_list []   error *)
@@ -92,12 +94,20 @@ module Make_Data : MAKE_DATA = functor (Datum : DATUM) -> struct
       SecretIntMap.union (fun _ _ s -> Some s) ls_map sub_map
       |> SecretIntMap.to_seq |> Seq.map snd |> Iarray.of_seq
   
-  let unwrap_opt_2darray (error : 'a) (lls : ('a option) iarray iarray)
+  (* let unwrap_opt_2darray (error : 'a) (lls : ('a option) iarray iarray)
   : 'a iarray iarray =
     lls
     |> Iarray.map (fun r ->
-        r |> Iarray.map (fun a_opt -> match a_opt with Some a -> a | None -> error))
-    
+        r |> Iarray.map (fun a_opt -> match a_opt with Some a -> a | None -> error)) *)
+
+  let arange (n : int) =
+    let rec arange' (m : int) (l : int list) =
+      if m == 0 then l else arange' (m-1) (m :: l)
+    in arange' n []
+
+  let unique (compare : 'a -> 'a -> int) (arr : 'a iarray) : 'a iarray =
+    arr |> Iarray.to_list |> List.sort_uniq compare |> Iarray.of_list
+
 end
   
 (* type t = datum option *)
