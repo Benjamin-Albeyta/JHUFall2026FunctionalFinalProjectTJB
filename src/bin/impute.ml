@@ -1,6 +1,10 @@
 open Cmdliner
 open Cmdliner.Term.Syntax
 
+module DAG = Bridge.DAG
+module M = Model.Make_DAG_Model (Bridge.DAG)
+module Table = Processing.Table
+
 type method_kind = Em | Mice | Pm
 let method_conv : method_kind Arg.conv  = 
 	Arg.enum [
@@ -15,7 +19,7 @@ let method_to_string (m : method_kind) : string =
   | Mice -> "mice"
   | Pm -> "pm"
 
-let load_graph (vertex_filename : string) (edge_filename : string) : (Mgraph.MDag.t, string) result =
+let load_graph (vertex_filename : string) (edge_filename : string) : (DAG.graph, string) result =
   match Bridge.csvs_to_graph
     (fun s -> s)
     vertex_filename
@@ -29,16 +33,17 @@ let missing_mask (col : 'a option iarray) : Data.datum option iarray=
   Iarray.map 
     (fun x -> if Option.is_none x then Some (Data.BoolCell false) else Some (Data.BoolCell true)) col
 
-let add_indicators (pair : (string * string) iarray) (df : Data.dataopt Processing.Vmap.t) : Data.dataopt Processing.Vmap.t =
+let add_indicators (pair : (string * string) iarray) (df : Processing.Cell.t Table.t) : Processing.Cell.t Table.t =
   Iarray.fold_left 
-    (fun acc (x, r) -> Processing.Vmap.add r (Processing.Vmap.find x acc |> missing_mask) acc) df pair
+    (fun acc (x, r) -> Table.add_a_col r (Table.get_col acc x |> missing_mask) acc) df pair
 
-let add_indicator_vertices (g : Mgraph.MDag.t) (pair: (string * string) iarray): Mgraph.MDag.t =
-  Iarray.iter (fun (_, r) -> Mgraph.MDag.add_vertex g r) pair;
+let add_indicator_vertices (g : DAG.graph) (pair: (string * string) iarray): DAG.graph =
+  Iarray.iter (fun (_, r) -> DAG.G.add_vertex g r) pair;
   g
 
-let pair_synthetic_XR (g : Mgraph.MDag.t) : (string * string) iarray =
-  Mgraph.MDag.fold_vertex (fun v acc -> v :: acc) g []
+let pair_synthetic_XR (g : DAG.graph) : (string * string) iarray =
+  DAG.G.fold_vertex (fun v acc -> v :: acc) g []
+  |> List.filter (fun v -> not (String.starts_with ~prefix:"R_" v))
   |> List.sort compare
   |> List.map (fun x -> (x, "R_" ^ x))
   |> Iarray.of_list
@@ -54,26 +59,20 @@ let impute (data_filename : string) (vertex_filename : string) (edge_filename : 
       match Processing.Table.complete_rows_table missing_data with
       | exception Invalid_argument msg -> Error msg
       | complete_data ->
-        let headers = complete_data.Processing.Table.headers in
+        let headers = complete_data.Processing.Table.col_ids in
         (* It will create a list of pairs of the form (X, R_X) in Iarrayfor each column in the table *)
         let pair = Iarray.map (fun x -> (x, "R_" ^ x)) headers in
         let g = add_indicator_vertices g pair in
-        let missing_data = 
-          let df = Bridge.table_to_dataopt_map missing_data in
-          add_indicators pair df
-        and complete_data = 
-          let df = Bridge.table_to_dataopt_map complete_data in
-          add_indicators pair df
-          |> Model.M.dataoptmap_to_datamap in
-
+        let missing_data = add_indicators pair missing_data
+        and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
         (* 9. Fit data using only complete data *)
-        let fitted_dgp = Model.M.fit_complete_case complete_data g in
+        let fitted_dgp = M.fit_complete_case complete_data g in
         (* 10. Impute the missing data *)
-        let imputed_data = Model.M.impute missing_data g fitted_dgp in
+        let imputed_data = M.impute_dag missing_data g fitted_dgp in
         (* 11. Save imputed data to file *)
-        let impute_data_csv = Bridge.datamap_to_csv headers imputed_data in
-        let _ = Processing.Table.save_csv_string "example1-impute_data.csv" impute_data_csv in
-        Ok ()
+        Table.slice_col imputed_data (Iarray.to_list headers)
+        |> Table.map (fun x -> Some x)
+        |> Table.save "example1-impute_data.csv"
 
 let states_for_column (i : int) : Data.data = 
   match i mod 3 with 
@@ -81,14 +80,14 @@ let states_for_column (i : int) : Data.data =
   | 1 -> Iarray.of_list [Data.StringCell "hi"; Data.StringCell "hello"; Data.StringCell "hola"]
   | _ -> Iarray.of_list [Data.FloatCell 0.3; Data.FloatCell 0.4; Data.FloatCell 1.9] 
 
-let synthetic_statemap (pair : (string * string) iarray) : Model.M.datamap =
+let synthetic_statemap (pair : (string * string) iarray) : Processing.datamap =
   let rcal = Iarray.of_list [Data.BoolCell true; Data.BoolCell false] in
   Seq.fold_left 
     (fun acc (i, (x, r)) -> 
-      acc |> Model.M.assign_statemap x (states_for_column i)
-          |> Model.M.assign_statemap r rcal
+      acc |> Model.StatModel.assign_statemap x (states_for_column i)
+          |> Model.StatModel.assign_statemap r rcal
     )      
-    Model.M.empty_datamap (Iarray.to_seqi pair)
+    Processing.Vmap.empty (Iarray.to_seqi pair)
  
 let impute_from_synthetic (vertex_filename : string) (edge_filename : string) (m : method_kind) (n : int) : (unit, string) result =
   ignore m; (* Currently, not used *)
@@ -99,26 +98,22 @@ let impute_from_synthetic (vertex_filename : string) (edge_filename : string) (m
     let headers = Iarray.map fst pair in
     let g_with_indicator = add_indicator_vertices g pair in
     let statemap = synthetic_statemap pair in
-    let true_dgp = Model.M.get_random_params statemap g_with_indicator in
-    let true_data = Model.M.sample n g_with_indicator true_dgp in
-    let missing_data = Model.M.make_missing (Iarray.to_list pair) true_data in
-    let missing_data_csv = 
-      missing_data |> Model.M.dataoptmap_to_datamap |> Bridge.datamap_to_csv headers in
-    let _ = Processing.Table.save_csv_string "example1-synthetic-missing_data.csv" missing_data_csv in
-    match Processing.Table.load "example1-synthetic-missing_data.csv" with
+    let true_dgp = M.get_random_params statemap g_with_indicator in
+    let true_data = M.sample n g_with_indicator true_dgp in
+    let missing_data = Model.StatModel.make_missing (Iarray.to_list pair) true_data in
+    match Table.save "example2-synthetic_missing_data.csv" missing_data with
     | Error msg -> Error msg
-    | Ok missing_data ->
-      match Processing.Table.complete_rows_table missing_data with
+    | Ok () ->
+      match Table.complete_rows_table missing_data with
       | exception Invalid_argument msg -> Error msg
       | complete_data ->
-        let missing_data = Bridge.table_to_dataopt_map missing_data |> add_indicators pair
-        and complete_data = Bridge.table_to_dataopt_map complete_data |> add_indicators pair
-                            |> Model.M.dataoptmap_to_datamap in
-        let fitted_dgp = Model.M.fit_complete_case complete_data g in
-        let imputed_data = Model.M.impute missing_data g fitted_dgp in
-        let impute_data_csv = Bridge.datamap_to_csv headers imputed_data in
-        let _ = Processing.Table.save_csv_string "example1-synthetic-impute_data.csv" impute_data_csv in
-        Ok ()
+        let missing_data = add_indicators pair missing_data
+        and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
+        let fitted_dgp = M.fit_complete_case complete_data g in
+        let imputed_data = M.impute_dag missing_data g fitted_dgp in
+        Table.slice_col imputed_data (Iarray.to_list headers)
+        |> Table.map (fun x -> Some x)
+        |> Table.save "example2-synthetic_impute_data.csv"
 
 type command = 
   | Impute of string * string * string * method_kind
@@ -178,18 +173,9 @@ let () = exit (Cmd.eval cmd)
 
   (* From the project folder and in the command line, 
   run this command: 
-    ./impute.exe impute example1_data.csv vertices_test.csv edges_test.csv -m em
+    ./impute.exe impute example1-data.csv example1-vertices.csv example1-edges.csv -m em
     ./impute.exe impute_from_synthetic vertices_test.csv edges_test.csv 1000 
   currently arguments do nothing as impute functions is hard coded 
   like in test_model.ml but I consider this hooked in for now.  *)
 
-(* 
-Flow:
-load_graph vertex_filename edge_filename
-Processing.Table.load data_filename, then extract_table
-complete_rows_table
-Bridge.table_to_dataopt_map
-fit_complete_case
-impute
-datamap_to_csv, then save_csv_string 
-*)
+
