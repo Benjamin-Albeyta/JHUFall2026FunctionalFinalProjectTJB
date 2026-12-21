@@ -340,8 +340,7 @@ module Make_DAG_Model : MAKE_DAG_MODEL = functor
         { values = Iarray.of_list [first_col] ; col_ids = Iarray.of_list [first_vertex]
         ; row_ids = row_ids ; kinds = Iarray.of_list [kind]}
       in
-      init_df |> Table.unwrap_missing
-        (* impute_dag g params init_df |> Table.unwrap_missing *)
+      impute_dag g params init_df |> Table.unwrap_missing
 
 end
 

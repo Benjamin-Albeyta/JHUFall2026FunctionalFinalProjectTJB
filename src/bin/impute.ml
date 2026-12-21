@@ -116,20 +116,20 @@ let impute_from_synthetic (vertex_filename : string) (edge_filename : string) (m
       let statemap = synthetic_statemap pair in
       let true_dgp = M.get_random_params statemap g_with_indicator 10 in
       let true_data = M.sample n g_with_indicator true_dgp in
+      match (
+        true_data |> Table.map (fun x -> Some x)
+        |> Table.save "example2-synthetic_true_data.csv"
+      ) with
+      | Error msg -> Error msg
+      | Ok () ->
       let missing_data = Model.StatModel.make_missing (Iarray.to_list pair) true_data in
       match Table.save "example2-synthetic_missing_data.csv" missing_data with
       | Error msg -> Error msg
       | Ok () ->
-        (* match Table.complete_rows_table missing_data with *)
-        (* | exception Invalid_argument msg -> Error msg *)
-        (* | complete_data -> *)
-          (* let missing_data = add_indicators pair missing_data *)
-          (* and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in *)
-          (* let fitted_dgp = M.fit_complete_case complete_data g in *)
-          (* let imputed_data = M.impute_dag missing_data g fitted_dgp in *)
-        let imputed_data = impute_missing_data_dag missing_data g m in
-          Table.slice_col imputed_data (Iarray.to_list imputed_data.col_ids)
-          |> Table.save "example2-synthetic_impute_data.csv"
+      let imputed_data = impute_missing_data_dag missing_data g m
+      in
+        Table.slice_col imputed_data (Iarray.to_list imputed_data.col_ids)
+        |> Table.save "example2-synthetic_impute_data.csv"
 
 type command = 
   | Impute of string * string * string * method_kind
