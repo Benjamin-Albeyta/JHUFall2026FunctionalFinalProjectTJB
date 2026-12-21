@@ -91,47 +91,53 @@ let synthetic_statemap (pair : (string * string) iarray) : Processing.datamap =
  
 let impute_from_synthetic (vertex_filename : string) (edge_filename : string) (m : method_kind) (n : int) : (unit, string) result =
   ignore m; (* Currently, not used *)
-  match load_graph vertex_filename edge_filename with
-  | Error msg -> Error msg
-  | Ok g -> 
-    let pair = pair_synthetic_XR g in
-    let headers = Iarray.map fst pair in
-    let g_with_indicator = add_indicator_vertices g pair in
-    let statemap = synthetic_statemap pair in
-    let true_dgp = M.get_random_params statemap g_with_indicator in
-    let true_data = M.sample n g_with_indicator true_dgp in
-    let missing_data = Model.StatModel.make_missing (Iarray.to_list pair) true_data in
-    match Table.save "example2-synthetic_missing_data.csv" missing_data with
+  if n <= 0 then 
+    Error "Number of rows must be positive"
+  else
+    match load_graph vertex_filename edge_filename with
     | Error msg -> Error msg
-    | Ok () ->
-      match Table.complete_rows_table missing_data with
-      | exception Invalid_argument msg -> Error msg
-      | complete_data ->
-        let missing_data = add_indicators pair missing_data
-        and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
-        let fitted_dgp = M.fit_complete_case complete_data g in
-        let imputed_data = M.impute_dag missing_data g fitted_dgp in
-        Table.slice_col imputed_data (Iarray.to_list headers)
-        |> Table.map (fun x -> Some x)
-        |> Table.save "example2-synthetic_impute_data.csv"
+    | Ok g -> 
+      let pair = pair_synthetic_XR g in
+      let headers = Iarray.map fst pair in
+      let g_with_indicator = add_indicator_vertices g pair in
+      let statemap = synthetic_statemap pair in
+      let true_dgp = M.get_random_params statemap g_with_indicator in
+      let true_data = M.sample n g_with_indicator true_dgp in
+      let missing_data = Model.StatModel.make_missing (Iarray.to_list pair) true_data in
+      match Table.save "example2-synthetic_missing_data.csv" missing_data with
+      | Error msg -> Error msg
+      | Ok () ->
+        match Table.complete_rows_table missing_data with
+        | exception Invalid_argument msg -> Error msg
+        | complete_data ->
+          let missing_data = add_indicators pair missing_data
+          and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
+          let fitted_dgp = M.fit_complete_case complete_data g in
+          let imputed_data = M.impute_dag missing_data g fitted_dgp in
+          Table.slice_col imputed_data (Iarray.to_list headers)
+          |> Table.map (fun x -> Some x)
+          |> Table.save "example2-synthetic_impute_data.csv"
 
 type command = 
   | Impute of string * string * string * method_kind
   | Impute_from_synthetic of string * string * method_kind * int
 
 let run (command : command) : (unit, string) result =
-  match command with
-  | Impute (data_filename, vertex_filename, edge_filename, m) ->
-    impute data_filename vertex_filename edge_filename m
-  | Impute_from_synthetic (vertex_filename, edge_filename, m, n) ->
-    impute_from_synthetic vertex_filename edge_filename m n
+  try
+    match command with
+    | Impute (data_filename, vertex_filename, edge_filename, m) ->
+      impute data_filename vertex_filename edge_filename m
+    | Impute_from_synthetic (vertex_filename, edge_filename, m, n) ->
+      impute_from_synthetic vertex_filename edge_filename m n
+  with 
+    e -> Error ("Imputation error: " ^ Printexc.to_string e)
 
 let vertex_arg pos_n =
   let doc = "A .csv file containing all vertices/variables in your graph" in
   Arg.(required & pos pos_n (some' non_dir_file) None & info [] ~docv:"VERTEXFILE" ~doc)
 
 let edge_arg pos_n =
-  let doc = "A .csv file containing the adjacency matrix for your graph" in
+  let doc = "A .csv file containing source-destination pairs for your graph" in
     Arg.(required & pos pos_n (some' non_dir_file) None & info [] ~docv:"EDGEFILE" ~doc)
 
 let method_arg =
@@ -171,11 +177,17 @@ let cmd : unit Cmd.t =
 
 let () = exit (Cmd.eval cmd) 
 
-  (* From the project folder and in the command line, 
-  run this command: 
-    ./impute.exe impute example1-data.csv example1-vertices.csv example1-edges.csv -m em
-    ./impute.exe impute_from_synthetic vertices_test.csv edges_test.csv 1000 
-  currently arguments do nothing as impute functions is hard coded 
-  like in test_model.ml but I consider this hooked in for now.  *)
+(* 
+From the project folder and in the command line, 
+run these commands: 
+  ./impute.exe impute example1-data.csv example1-vertices.csv example1-edges.csv -m em
+  ./impute.exe impute_from_synthetic example2-vertices.csv example2-edges.csv 1000 
+*)
+
+(* Web server: from the project folder, 
+run this command: 
+  python3 src/web/server.py
+Then, open a browser and go to http://localhost:8080
+*)
 
 
