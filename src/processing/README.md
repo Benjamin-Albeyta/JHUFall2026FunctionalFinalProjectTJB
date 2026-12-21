@@ -6,7 +6,7 @@ This folder holds three libraries:
 - `processing` reads a CSV file into a typed table (`Table.t`), lets you select, change and add rows and columns, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R.
 - `bridge` builds the model's graph from two CSV files (`Bridge.csvs_to_graph`) and defines the graph module `Bridge.DAG` that the model is built on.
 
-`processing` lists `data` and `mgraph` in its dune file. `bridge` lists `ocamlgraph`, `data`, `processing` and `mgraph`. The `model` library lists `data`, `processing` and `mgraph`, because the model works on `Table.t` directly.
+`processing` lists `data` and `mgraph` in its dune file. `bridge` lists `ocamlgraph`, `data`, `processing` and `mgraph`. The `model` library lists `data`, `processing` and `mgraph` among its libraries, because the model works on `Table.t` directly.
 
 ## 1. CSV format
 
@@ -60,7 +60,7 @@ match Processing.Table.load "data.csv" with
 | Ok t -> (* use t *) ()
 ```
 
-`Table.load` returns `Error msg` instead of raising when the file cannot be used. A call that can never work, such as asking for a column that is not in the table, raises an exception instead. The functions that can do this say so below.
+`Table.load` returns `Error msg` instead of raising when the file cannot be used. Some of the other functions raise an exception when a call cannot work, such as selecting a column that is not in the table. The sections below say which ones do.
 
 A table is a record. The cells are stored once, one array per column:
 
@@ -178,18 +178,34 @@ Two ways of naming a row are in use, so take care:
 - `Table.find` takes a position, an `int` starting at 0. The header line is not a row.
 - `Table.get_row` and `Table.slice_row` take a row name, a `string` from `t.row_ids`. A loaded table has the names `"1"`, `"2"`, and so on.
 
-A column or row name that is not in the table raises `Invalid_input`. A position past the last row raises `Invalid_argument`:
+A name that is not in the table does not always raise:
+
+- `Table.get_col` and `Table.get_row` return an empty array.
+- `Table.find` raises `Not_found` for an unknown column, and `Invalid_argument` for a position past the last row.
 
 ```ocaml
-# Table.find t 0 "height";;
-Exception: Processing.Invalid_input.
+# Table.get_col t "height";;
+- : Data.datumopt iarray = [||]
 # Table.get_row t "0";;
-Exception: Processing.Invalid_input.
+- : Data.datumopt iarray = [||]
+# Table.find t 0 "height";;
+Exception: Not_found.
 # Table.find t 5 "age";;
 Exception: Invalid_argument "index out of bounds".
 ```
 
-`Invalid_input` is declared in `processing.ml` but not in `processing.mli`, so code outside the library cannot name it in a `with` clause. Catch it with a wildcard, or compare `Printexc.to_string e` with `"Processing.Invalid_input"`, as `src-test/processing_tests.ml` does.
+So if a name may be wrong, check the length of what `get_col` or `get_row` returns, or test the name first with `Iarray.mem name t.col_ids`.
+
+`Table.index_of_col t name` and `Table.index_of_row t name` give the position of a name, starting at 0. They raise `Not_found` for a name that is not in the table:
+
+```ocaml
+# Table.index_of_col t "score";;
+- : int = 2
+# Table.index_of_row t "2";;
+- : int = 1
+# Table.index_of_col t "height";;
+Exception: Not_found.
+```
 
 A cell is `Some` value of its column's type, or `None` if the value is missing:
 
@@ -291,7 +307,7 @@ Ok [([|true; false; true|], [1]); ([|true; true; true|], [0; 2])]
 
 ## 6. Complete rows
 
-`Table.complete_rows_table` returns a new table that keeps only the rows with no missing cell. The kept rows keep their names, so `row_ids` shows which rows of the file they are. This is the data to fit a model on.
+`Table.complete_rows_table` returns a new table that keeps only the rows with no missing cell. The kept rows keep their names, so `row_ids` shows which rows of the file they are. This is the data for the model's `fit_complete_case` (section 9).
 
 ```ocaml
 # let c = Table.complete_rows_table t;;
@@ -311,7 +327,7 @@ Charlie,21,78
 
 Bob's row is dropped because his age is missing. If no row is complete, `complete_rows_table` raises `Invalid_argument`, because there would be nothing to fit a model on.
 
-The cells of `c` are still `Some` values. `Table.unwrap_missing` removes the `Some`, giving the `Data.datum Table.t` that the model's fitting functions take:
+The cells of `c` are still `Some` values. `Table.unwrap_missing` removes the `Some`, giving the `Data.datum Table.t` that `fit_complete_case` takes:
 
 ```ocaml
 # let d = Table.unwrap_missing c;;
@@ -320,12 +336,12 @@ The cells of `c` are still `Some` values. `Table.unwrap_missing` removes the `So
 - : Data.datum iarray = [|Data.IntCell 20; Data.IntCell 21|]
 ```
 
-`unwrap_missing` raises `Invalid_argument` if any cell is missing. Its message is the same as the one from `complete_rows_table`:
+`unwrap_missing` raises `Invalid_argument` if any cell is missing:
 
 ```ocaml
 # Table.unwrap_missing t;;
 Exception:
-Invalid_argument "complete_rows_table: no complete rows in the table".
+Invalid_argument "unwrap_missing: fail! input table has missing value(s)".
 ```
 
 ## 7. Select, change and add columns
@@ -354,6 +370,14 @@ Alice,20,85
 
 # s2.row_ids;;
 - : string iarray = [|"3"; "1"|]
+```
+
+Both raise `Invalid_argument` if a name in the list is not in the table:
+
+```ocaml
+# Table.slice_col t ["height"];;
+Exception:
+Invalid_argument "Table.slice_col: a slicing column is not in data table".
 ```
 
 `Table.booslice_col` and `Table.booslice_row` keep the columns or rows where a `bool list` says `true`:
@@ -455,9 +479,16 @@ Row `"1"` has one missing cell and Bob's row has four. Each of the five columns 
 [|Some (Data.StringCell "Bob"); None; Some (Data.IntCell 92)|]
 ```
 
+`Table.transpose_grid` does the same swap on bare arrays, with no names. Given one array per column it returns one array per row, so on `t.values` it gives the same cells as `Table.rows t`. It needs at least one column.
+
+```ocaml
+# Table.transpose_grid t.values = Table.rows t;;
+- : bool = true
+```
+
 ### Add or replace a column
 
-`Table.add_a_col name cells t` adds a column. The new column goes first, and its type is taken from its first cell. This is how `src/bin/impute.ml` adds the missing indicator of a column (`true` where the value is there):
+`Table.add_a_col name cells t` adds a column. The new column goes first, and its type is taken from its first non-missing cell (`string` if every cell is missing). This is how `src/bin/impute.ml` adds the missing indicator of a column (`true` where the value is there):
 
 ```ocaml
 # let r_age =
@@ -477,7 +508,9 @@ true,Charlie,21,78
 - : string iarray = [|"bool"; "string"; "int"; "int"|]
 ```
 
-If the table already has a column of that name, `add_a_col` replaces its cells and keeps its place. For a new column, the first cell must not be missing (`Invalid_input`) and the array must not be empty (`Invalid_argument`).
+If the table already has a column of that name, `add_a_col` replaces its cells and keeps its place. `kinds` is not changed in that case, so give cells of the column's type.
+
+The length of `cells` is not checked. Give one cell for each row; with any other length the columns of the result differ in length and `Table.is_normal` is `false`.
 
 `Table.subtitute_a_col name mask cells t` (spelled as in the code) replaces only the cells of a column where `mask` is `true`. It is how missing values are filled in without touching the values that were there:
 
@@ -497,7 +530,7 @@ Charlie,21,78
 - : unit = ()
 ```
 
-`mask` and `cells` need at least one entry for each row; entries past the end are ignored, and shorter arrays raise `Invalid_argument`. The column must already be in the table (`Invalid_input`).
+Give `mask` and `cells` one entry for each row. Entries past the end are ignored. If either is shorter, only that many rows from the top are looked at, and the rest of the column is kept as it was. If the table has no column of that name, it is returned unchanged.
 
 ### Empty tables
 
@@ -530,7 +563,7 @@ Error "no_such_folder/out.csv: No such file or directory"
 - : (unit, string) result = Ok ()
 ```
 
-`save` and `table_to_csv` take a `Cell.t Table.t`. A table with nothing missing (`Data.datum Table.t`, such as `d` from section 6 or a table the model returns) needs its cells wrapped in `Some` first:
+`save` and `table_to_csv` take a `Cell.t Table.t`. A table with nothing missing (`Data.datum Table.t`, such as `d` from section 6 or a table from the model's `sample`) needs its cells wrapped in `Some` first:
 
 ```ocaml
 # Table.save "complete.csv" (Table.map (fun x -> Some x) d);;
@@ -614,27 +647,36 @@ The model takes and returns tables, so no conversion function is needed. Add `br
 (libraries processing data bridge model)
 ```
 
-Fitting takes complete data (`Data.datum Table.t`). Imputing takes the table with its missing cells and returns a table with nothing missing:
+`M.fit_dag` takes the loaded table as it is, missing cells included. `M.impute_dag` fills the missing cells and returns a `Cell.t Table.t`, so the result goes straight to `Table.save`:
 
 ```ocaml
 open Processing
 module M = Model.Make_DAG_Model (Bridge.DAG)
 
 let run (t : Cell.t Table.t) (g : Bridge.DAG.graph) : (unit, string) result =
-  let complete : Data.datum Table.t =
-    Table.complete_rows_table t |> Table.unwrap_missing in
-  let fitted = M.fit_complete_case complete g in
-  let imputed : Data.datum Table.t = M.impute_dag t g fitted in
-  Table.save "imputed.csv" (Table.map (fun x -> Some x) imputed)
+  let fitted = M.fit_dag t g in
+  let imputed : Cell.t Table.t = M.impute_dag g fitted t in
+  Table.save "imputed.csv" imputed
 ```
 
-This shows which processing function goes with which model function. The model looks up a column for every vertex of the graph, so the full program also adds one indicator column and one indicator vertex for each variable. `src/bin/impute.ml` does this with `Table.add_a_col` (section 7).
+For each vertex, `fit_dag` uses the rows where that vertex and its parents are all present. `M.fit_complete_case` fits on the complete rows only, and takes the `Data.datum Table.t` from section 6:
+
+```ocaml
+let fitted =
+  M.fit_complete_case (Table.complete_rows_table t |> Table.unwrap_missing) g
+```
+
+Three things to know:
+
+- The graph and the table must agree. The model looks for a column named after each vertex. A vertex that has an edge but no column makes fitting raise `Invalid_argument` (from `Table.slice_col`).
+- `src/bin/impute.ml` adds an indicator column and an indicator vertex `R_X` for each column `X` before it calls the model, with `Table.add_a_col` (section 7). New columns go first, so the file it writes starts with the `R_` columns.
+- A cell can still be missing in the result. `impute_dag` leaves it as `None` when the values of that row's parents never occur together in the rows the model was fitted on.
 
 ### The map form of the data
 
 `Processing.Vmap` is a `Map` keyed by vertex name. `Processing.datamap` (`Data.data Vmap.t`) and `Processing.dataopt_map` (`Data.dataopt Vmap.t`) map a name to a column. The model uses a `Data.data Vmap.t` for the list of values each variable can take.
 
-`Bridge.table_to_dataopt_map` puts every column of a table in a map under its column name. `Processing.dataoptmap_to_datamap` removes the `Some`, and writes a missing cell as `StringCell "NA"`. `Bridge.datamap_to_csv headers dm` gives the named columns as CSV text, in the order of `headers`:
+`Bridge.table_to_dataopt_map` puts every column of a table in a map under its column name. `Processing.dataoptmap_to_datamap` removes the `Some`, and writes a missing cell as `StringCell "NA"` (the value `Data.missing_symb`). `Bridge.datamap_to_csv headers dm` gives the named columns as CSV text, in the order of `headers`:
 
 ```ocaml
 # let dm = Bridge.table_to_dataopt_map t;;
@@ -691,9 +733,10 @@ Load and look:
 | `Table.column_types t` | the inferred type of each column, as text |
 | `Table.values t` | the cells as one array per column (the field `t.values`) |
 | `Table.rows t` | the cells as one array per row, built from `t.values` |
-| `Table.find t r c` | the cell at row position `r` (from 0) in column `c` (a name) |
-| `Table.get_col t c` | the column named `c`; `Invalid_input` if there is none |
-| `Table.get_row t r` | the row named `r` (a string from `t.row_ids`); `Invalid_input` if there is none |
+| `Table.find t r c` | the cell at row position `r` (from 0) in column `c` (a name); `Not_found` if there is no such column |
+| `Table.get_col t c` | the column named `c`; an empty array if there is none |
+| `Table.get_row t r` | the row named `r` (a string from `t.row_ids`); an empty array if there is none |
+| `Table.index_of_col t c`, `Table.index_of_row t r` | the position (from 0) of a column or row name; `Not_found` if there is none |
 | `Table.is_normal t` | `true` if all columns have the same length and there is one name per column |
 | `Table.is_empty t` | `true` if `t` has no columns |
 | `Table.empty` | a starting table with no rows and no names (see section 7) |
@@ -716,8 +759,8 @@ Select and change:
 
 | Function | What it does |
 | --- | --- |
-| `Table.slice_col t names` | only the named columns, in that order; `Invalid_input` for an unknown name |
-| `Table.slice_row t names` | only the named rows, in that order; `Invalid_input` for an unknown name |
+| `Table.slice_col t names` | only the named columns, in that order; `Invalid_argument` for an unknown name |
+| `Table.slice_row t names` | only the named rows, in that order; `Invalid_argument` for an unknown name |
 | `Table.booslice_col t mask` | the columns where the `bool list` is `true` |
 | `Table.booslice_row t mask` | the rows where the `bool list` is `true` |
 | `Table.sort_col t`, `Table.sort_row t` | columns or rows in order of their names (compared as text) |
@@ -727,8 +770,9 @@ Select and change:
 | `Table.fold_left_col f init t` | fold along each row, left to right: one result per row |
 | `Table.fold_down_row f init t` | fold down each column: one result per column |
 | `Table.transpose t` | rows and columns swapped; `kinds` becomes all `Cell.String` |
+| `Table.transpose_grid values` | the same swap on bare arrays: one array per column becomes one array per row |
 | `Table.add_a_col name cells t` | a new first column, or new cells for an existing column |
-| `Table.subtitute_a_col name mask cells t` | replace the cells of column `name` where `mask` is `true` |
+| `Table.subtitute_a_col name mask cells t` | replace the cells of column `name` where `mask` is `true`; the table unchanged if there is no such column |
 
 Write:
 
@@ -746,7 +790,7 @@ Cells and raw text:
 | --- | --- |
 | `Cell.to_string c` | the value as text, `""` if missing |
 | `Cell.what_kind d` | the type of a value, for example `Cell.Int` |
-| `Cell.what_kind_opt c` | the type of a cell; `Invalid_input` if it is `None` |
+| `Cell.what_kind_opt c` | the type of a cell; `Invalid_argument` if it is `None` |
 | `Cell.kind_of_value s` | the type the text `s` would be read as |
 | `Cell.kind_to_string k` | a type as text, for example `"int"` |
 | `Cell.infer_kind name values` | the type of a column of text, from its first non-missing value: `Ok kind` or `Error msg` |

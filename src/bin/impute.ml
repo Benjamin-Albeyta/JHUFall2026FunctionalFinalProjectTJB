@@ -204,3 +204,5 @@ Then, open a browser and go to http://localhost:8080
 *)
 
 
+(* bisect-ppx-report html &&  open _coverage/index.html *)
+(* dune test --instrument-with bisect_ppx_ng && bisect-ppx-report summary *)

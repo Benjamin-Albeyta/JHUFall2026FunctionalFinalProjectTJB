@@ -183,6 +183,34 @@ let test16 _ =
     | exception e -> assert_equal "Processing.Invalid_input" (Printexc.to_string e)
     | _ -> assert_failure "expected an exception for an unknow column" *)
 
+  (** Bridge tests table -> map -> csv *)
+  let test19 _ = 
+    let dm = Bridge.table_to_dataopt_map table |> dataoptmap_to_datamap in
+    (* check csv output *)
+    assert_equal "name,age,score\nAlice,20,85\nBob,NA,92\nCharlie,21,78" 
+      (Bridge.datamap_to_csv table.col_ids dm);
+    (* header: weight is not in the map *)
+    assert_raises (Invalid_argument "Bridge.datamap_to_csv: no column for weight")
+      (fun () -> Bridge.datamap_to_csv (Iarray.of_list ["name"; "weight"; "score"]) dm)
+  
+  (** Bridge test vertex file + edge file -> graph *)
+  let test20 _ =
+    begin
+      match Bridge.csvs_to_graph (fun s -> s) "verticies_test.csv" "edges_test.csv" with
+      | Ok g -> 
+        assert_equal 7 (Bridge.DAG.G.nb_vertex g);
+        assert_equal 9 (Bridge.DAG.G.nb_edges g);
+        assert_equal true (Bridge.DAG.G.mem_vertex g "X1");
+        assert_equal true (Bridge.DAG.G.mem_edge g "X2" "X1");
+      | Error msg -> assert_failure ("Bridge.csvs_to_graph failed: " ^ msg)
+    end;
+    assert_equal (Ok 6) (Result.map Bridge.DAG.G.nb_vertex (Bridge.csvs_to_graph (fun s -> s) "bad_edges_test.csv" "edges_test.csv"));
+    assert_equal (Ok 2) (Result.map Bridge.DAG.G.nb_edges (Bridge.csvs_to_graph (fun s -> s) "data_types.csv" "data.csv"));
+    assert_equal true (Result.is_error (Bridge.csvs_to_graph (fun s -> s) "verticies_test.csv" "bad_edges_test.csv"));
+    assert_equal true (Result.is_error (Bridge.csvs_to_graph (fun s -> s) "bad_verticies_test.csv" "edges_test.csv"));
+    assert_equal true (Result.is_error (Bridge.csvs_to_graph (fun s -> s) "verticies_test.csv" "none.csv"))
+
+
   let series =
     "Student tests" >::: [ "csv test" >:: test1;
                           "column type test" >:: test2;
@@ -195,13 +223,15 @@ let test16 _ =
                           "grouping test" >:: test9;
                           "bindings test" >:: test10;
                           "column test" >:: test11;
-                          "all missing test" >:: test13;
                           "save test" >:: test12;
+                          "all missing test" >:: test13;
                           "unique test" >:: test14;
                           "bool slice test" >:: test15;
                           "normal table test" >:: test16;
                           "datumopt test" >:: test17;
                           "error handling test" >:: test18;
+                          "bridge conversion test" >:: test19;
+                          "bridge graph test" >:: test20;
                           ]
 (* 
                         
