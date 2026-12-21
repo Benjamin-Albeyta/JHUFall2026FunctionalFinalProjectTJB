@@ -95,22 +95,27 @@ Entire pipeline is online, so can do the following
 
 Codes used for the pipeline are tested with coverage ~80%.
 
-## Problems to fix
+## How to run
+From the project folder and in the command line, 
+run these commands: 
+  ./impute.exe impute example1-data.csv example1-vertices.csv example1-edges.csv -m em
+  ./impute.exe impute_from_synthetic example2-vertices.csv example2-edges.csv 1000 
 
-Method's problem
+Web server: from the project folder, 
+run this command: 
+  python3 src/web/server.py
+Then, open a browser and go to http://localhost:8080
 
-1. Imputation correctness requires statistical tests relatively to the true data. So some simple tests should be written. Currently, main_pipeline test does not have `assert`.
-   1. Ideally, fit a dgp using the true data, and fit another dgp using the imputed data. These dgps should be very close.
-2. Complete data is just a part of missing data, so it's possible that some data realization in missing data does not appear in complete data. This problem is called "positivity violation" in literature. When this happens the fitted dgp will not cover the cases appeared in the missing data and "Not found" error will be raised. Need to handle this case.
+For Test results:
+bisect-ppx-report html &&  open _coverage/index.html 
+dune test --instrument-with bisect_ppx_ng && bisect-ppx-report summary
 
-Implementation's problem
+## Further Work That Can be Done
 
-1. Types used in processing and model differ (variant option vs option variant), should be an easy fix.
-2. Generally, processing's types and model's types need to be incorporate tighter. Use iarray instead of list in model.
+1. Implement the model for EM method which wasn't completed.
+2. Work on debugging the current test results for test_missing_data_1 in test_model.ml; where the difference is currently at .9 just so that the tests are successful; current results are roughly 0.6 but the results should ideally be around 0.2; working on finding what the mathematical issue is that's currently causing the disparity in terms of expected results.
+3. Further refine and work on cleaning up the code (specifics to be added later)
 
-## Further implementations
-
-1. Further abstraction of method module, i.e., use maximum likelihood as the main fit function. Different method should implement the likelihood function differently. Functors should be used to map methods to this model abstract. See `model.mli` for a high level of our current approach.
 
 ## AI Usage
 
@@ -131,148 +136,3 @@ Implementation's problem
 - "can you create a graph A->B->C using the ocamlgraph library https://ocaml.org/p/ocamlgraph/2.0.0/doc/ocamlgraph?". Then use this suggestion as template to create the graph we are using in `test_model.ml`
 - "suppose I define `module IntMap = Map.Make(Int)`. I want to load all the codes inside this IntMap module to a module A, how to do that?"
 - 
-
----
-
-**The following notes is for our internal uses.**
-
-## Design
-
-- Library:
-  - csv is a bit outdated, 2019
-  - Raven features:
-    Supports loading CSV datasets and transforming data.
-    - For python like functionality handling dataset
-  - Graph:
-    Choose to just use or implement our own
-    - Either fork
-    - Or create our own graph function based on our needs
-- Data Structure
-  - Immuatable array
-    - Keys: Headers
-    - Values: Columns
-- Questions/Suggestions
-  - How do we 
-  - Use option to handle N/A
-  - Use functors for different data types
-
-
-- Abstract:
-  Missing data is a pervasive problem in data science. It happens when there are "?" or "NA" symbol in
-  the data table, instead of the usual values (numbers). This project is the state-of-the-art imputation
-  algorithm for data missing-not-at-random. Description:
-    1. The user is required to provide a data file (e.g., .csv file) to the program.
-    2. The program fires up an UI for user to draw a graph which represents the data generation
-        process (nodes, edges between nodes).
-    3. The user choose an algorithm in the list.
-      1. complete-case analysis : simply delete all rows with missing data
-      2. expectation maximization
-      3. a research code that recursively fit and sample distributions.
-    4. The program takes both the data and the graph and impute missing values (denoted by "NA" in
-        the data file), write the imputed data to an output file.
-      1. This process involves fitting models using the given data, and sampling from the fitted
-          distribution.
-    5. Also, it could be cool if our program had a way to randomly remove some data entries. That would
-        let us compare the original data with the imputed results and see how well different imputation
-        methods perform. Since we'd know the true values ahead of time, we could get a better sense of
-        the accuracy of each algorithm and give users an idea of the range of error they can expect.
-
-
-Structure:
-Data
-  InitalData.cvs graph.cvs method.txt
-src
-  Library
-    graph etc etc
-  Sampling
-    Each file contains code for each sampling method
-  Processing
-    File for taking in data into code, file for putting out data into code, functordefinition.ml, module type, d-seperation file
-  bin
-    main.ml, test.ml
-
-Each subdirectory could have a dune, or there could be one overall
-
-functordefinion.ml: Takes all the different types and uses those; ensuring viability of the program no matter the type of data input used
-
-module type: would need all the information needed for the functor to then define
-
-(Pick a variant type that better represents the states; rather than true and false and rather than 1,0)
-
-Has Dict with 4 entries (T,T), (T,F), (F,T), (F,F):
-  (T,T) - represents both values known
-  (T,F) - first value known second unknown
-  (F,T) - first value unknown second known
-  (F,F) - both values unknown (as such no inital dict needed)
-
-DictTT: contains a list of paired values that are known
-DictTF: contains a list of single values known (unknown values not needed)
-DictFT: contains a list of single values known (unknown values not needed)
-
-sampling functions should take the DictTT and use that along with graph file and for example DictTF, to get a DictTF approximation via whatever method is given.
-
-User Input:
-- User provides a cvs file for the provided data, a cvs file for the graph representation and a file for specifying method (currently a .txt file)
-- User recieves a cvs file for the data fully completed
-
-Goal for later: 
-- We need to call the graph first to output a list of the panda's variable, in order to sample ? for each of the columns, as it will need to be called repeatedly.
-
-Need to implement d-seperations. 
-
-Specify what folder you are looking for, for the files (results will be in a seperate one)
-
-Here is what's in the directory structure. 
-
-what would the exe --help work in terms of results. 
-
-Show that you can run a program that uses OCaml graph, show u can run a program with ocaml graph. Take an examples directory just to show u run it. 
-
-.mli as a high level skeleton for the code and functions
-
-Use dune to make build files and placeholder .ml files.
-Just the titles and then exceptions for bodies
-
-Creating a table of dependancies.
-
-OCaml graph for the independence check on the graph functions
-Give me a graph I give you a vertex
-
-Fit will call model 
-
-then once you have fit you can do sample
-
-To be done: a README.md;
-
-Need a function that does this: 
-
-module Dag = Graph.Imperative.Digraph.Concrete(Vertex)
-
-let g = Dag.create ()
-
-let () =
-  Dag.add_vertex g "X1";
-  Dag.add_vertex g "X2";
-  Dag.add_vertex g "X3";
-  Dag.add_vertex g "R1";
-  Dag.add_vertex g "R2";
-  Dag.add_vertex g "R3";
-  Dag.add_edge g "X2" "X1";
-  Dag.add_edge g "X3" "X2";
-  Dag.add_edge g "X3" "X1";
-  Dag.add_edge g "R1" "X2";
-  Dag.add_edge g "R1" "X3";
-  Dag.add_edge g "R2" "R1";
-  Dag.add_edge g "R2" "X3";
-  Dag.add_edge g "R3" "X1";
-  Dag.add_edge g "R3" "R2"
-
-
-from model.ml (needs to get the graph input module)
-
-For tests: 
-
-Test data inputing, sample data processed into a new file and then make the test with that checking it output against a known result.
-
-I (Ben) need to implement the Graph implementation area.
-
