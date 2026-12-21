@@ -4,6 +4,8 @@ type datum =
   | BoolCell of bool
   | FloatCell of float
 
+val missing_symb : datum
+
 (** [data] can be used to represent
 (i) the list of all possible values of a variable,
 (ii) the table column containing all the input values for a variable, or
@@ -40,7 +42,7 @@ module type DATA = sig
     return the list of their Cartesian products [lb x lla], i.e.,
     [[a1;b1;...;bj]; [a2;b1;...;bj]; ...; [ai;b1;...;bj];
      [a1;c1;...;ck]; [a2;c1;...;ck]; ...; [ai;c1;...;ck]; ...].
-    The lists must be non-empty. *)
+    The lists must be non-empty. They could have different lengths. *)
   val cartesian_prod : 'a iarray -> 'a iarray iarray -> 'a iarray iarray
 
   (** A data table [tb] can be viewed in two ways

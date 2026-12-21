@@ -10,10 +10,12 @@ type data = datum iarray
 type datumopt = datum option
 type dataopt = datumopt iarray
 
+let missing_symb = StringCell "NA"
+
 let datumopt_to_datum (x : datum option) : datum =
   match x with
   | Some x -> x
-  | None -> StringCell "NA"
+  | None -> missing_symb
 
 module type DATUM = sig
   type t = datum
@@ -61,10 +63,12 @@ module Make_Data : MAKE_DATA = functor (Datum : DATUM) -> struct
   let compare (a : t) (b : t) : int = Iarray.compare Datum.compare a b
 
   let cartesian_prod (lb : 'a iarray) (lla : 'a iarray iarray) : 'a iarray iarray =
-    if ((Iarray.length lb) == 0) || ((Iarray.length lla) == 0) then
+    (* if ((Iarray.length lb) == 0) || ((Iarray.length lla) == 0) then
       raise Invalid_input
-    else
-      Iarray.map2 (fun b la -> Iarray.append (Iarray.of_list [b]) la) lb lla
+    else *)
+      lla |> Iarray.to_list |> List.map    (* for each iarray element of lla *)
+        (fun la -> Iarray.map (fun b -> Iarray.append (Iarray.of_list [b]) la) lb)
+      |> Iarray.concat
 
   let cols_to_rows (column_iarr : 'a iarray iarray) : 'a iarray iarray =
     let nrows =

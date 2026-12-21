@@ -18,7 +18,7 @@ module type S = sig
   val count : x list -> t
   val fit : x list -> t
   val cdf : t -> t
-  val sample : int -> t -> x list
+  val sample : int -> t -> (x option) list
 end
 
 module type MAKE = functor (Xx : COMPARABLE) -> S with type x = Xx.t
@@ -102,24 +102,28 @@ module Make : MAKE = functor (Xx : COMPARABLE) -> struct
        output the inverse map turning [y] to [x]. The map m is assumed to be injective. *)
     m |> bindings |> List.map (fun (x, y) -> (y, x)) |> FloatMap.of_list
 
-  let sample (n : int) (f : t) : x list =
+  let sample (n : int) (f : t) : (x option) list =
     let f = normalize f in
-    if (equal f zero) || (n <= 0) then []    (* nothing to sample *)
+    if (equal f zero) || (n <= 0) then
+      Iarray.init n (fun _ -> None) |> Iarray.to_list (* nothing to sample *)
     else                                  (* none-zero f and positive n *)
       let inverse_cdf : inv_t = f |> cdf |> inverse in
       let inverse_cdf_support : float list =
         (* List of keys of [inverse_cdf], sorted in increasing order. *)
         inverse_cdf |> FloatMap.bindings |> List.map (fun (x, _) -> x)
       in
+      (* Given a float [x] and a list of floats [l] with increasing order,
+      return the minimum element [k] in [l] such that [x <= k]. If no such [k] exists,
+      return the smallest float number *)
       let minimum_larger (x : float) (l : float list) : float =
-        (* Given a float [x] and a list of floats [l] with increasing order,
-        return the minimum element [k] in [l] such that [x <= k] *)
-        l |> List.filter (fun k -> x <= k) |> List.hd
+        let largers = List.filter (fun k -> x <= k) l in
+        if (List.length largers) == 0 then -. max_float else List.hd largers
       in
-      let sample_once (ff : float) : x =
+      let sample_once (ff : float) : x option =
         (* Given a float [ff], sample one [x] from the inverse CDF,
         meaning returning the minimum [x] such that [ff <= CDF(x)] *)
-        FloatMap.find (minimum_larger ff inverse_cdf_support) inverse_cdf
+        try Some (FloatMap.find (minimum_larger ff inverse_cdf_support) inverse_cdf)
+        with Not_found -> None
       and random_floats : float list =
         QCheck.Gen.generate ~n:n (QCheck.Gen.float_bound_inclusive 1.0)
       in

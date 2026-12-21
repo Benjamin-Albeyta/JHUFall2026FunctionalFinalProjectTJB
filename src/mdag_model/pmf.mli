@@ -153,7 +153,7 @@ module type S = sig
       ]}
   *)
 
-  val sample : int -> t -> x list
+  val sample : int -> t -> (x option) list
   (** If [n] is positive and [normalize f] is not [zero],
       [sample n f] returns a list of [n] independence elements sampled from the PMF [f],
       where every sampled value belongs to the support of [f].

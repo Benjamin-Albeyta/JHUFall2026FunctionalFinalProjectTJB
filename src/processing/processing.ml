@@ -193,20 +193,23 @@ module Table = struct
   let index_of_col (df : 'a t) (c : col) : int =
     let int_opt = Iarray.find_index (fun name -> String.equal name c) df.col_ids in
     match int_opt with
-    | None -> invalid_arg ("Table.index_of_col: the input column is not in the data table")
+    | None -> raise Not_found
+    (* | None -> invalid_arg ("Table.index_of_col: the input column is not in the data table") *)
     | Some i -> i
 
   let index_of_row (df : 'a t) (r : string) : int =
     let int_opt = Iarray.find_index (fun name -> String.equal name r) df.row_ids in
     match int_opt with
-    | None -> invalid_arg ("Table.index_of_row: the input row is not in the data table")
+    | None -> raise Not_found
+    (* | None -> invalid_arg ("Table.index_of_row: the input row is not in the data table") *)
     | Some i -> i
 
   let get_col (df : 'a t) (c : col) : 'a iarray =
-    Iarray.get df.values (index_of_col df c)
+    try Iarray.get df.values (index_of_col df c) with Not_found -> Iarray.of_list []
 
   let get_row (df : 'a t) (r : string) : 'a iarray =
-    Iarray.get (transpose_grid df.values) (index_of_row df r)
+    try Iarray.get (transpose_grid df.values) (index_of_row df r)
+    with Not_found -> Iarray.of_list []
 
   let find (df : 'a t) (r : int) (c : col) : 'a =
     Iarray.get (Iarray.get df.values (index_of_col df c)) r
@@ -418,14 +421,14 @@ module Table = struct
     slice_row df (Iarray.to_list sorted_row_ids)
   
   let unwrap_missing (df : Cell.t t) : datum t =
-    let is_no_missing =
-      map (fun x -> match x with None -> false | _ -> true) df
-      |> values |> Iarray.to_list |> Iarray.concat |> Iarray.for_all (fun x -> x)
+    let forall_no_missing =
+      map Cell.is_present df |> values |> Iarray.to_list |> Iarray.concat
+      |> Iarray.for_all (fun x -> x)
     in
-    if is_no_missing then
+    if forall_no_missing then
       map (fun x -> datumopt_to_datum x) df
     else
-      invalid_arg "complete_rows_table: no complete rows in the table"
+      invalid_arg "unwrap_missing: fail! input table has missing value(s)"
 
   (** Return a table with only the complete rows *)
   let complete_rows_table (table : Cell.t t) : Cell.t t =  
@@ -435,7 +438,7 @@ module Table = struct
       |> Iarray.to_list
     in
     if not (List.mem true mask) then
-      invalid_arg "complete_rows_table: no complete rows in the table";
+      invalid_arg "Table.complete_rows_table: no complete rows in the table";
     { table with 
       values = Iarray.map (fun col -> Data.booslice col mask) table.values;
       row_ids = Data.booslice table.row_ids mask;}
@@ -448,7 +451,13 @@ module Table = struct
       in
       { df with values = updated_values}
     else    (* add a new column *)
-      let c_kind = Iarray.get arr 0 |> Cell.what_kind_opt in
+      let c_kind =
+        let first_non_None_cell = 
+          Iarray.find_index (fun x -> match x with None -> false | _ -> true) arr in
+        match first_non_None_cell with
+        | None -> Cell.String
+        | Some x -> Cell.what_kind_opt (Iarray.get arr x)
+      in
       let new_values = Iarray.append (Iarray.of_list [arr]) df.values
       and new_col_ids = Iarray.append (Iarray.of_list [c]) df.col_ids
       and new_kinds = Iarray.append (Iarray.of_list [c_kind]) df.kinds
@@ -457,9 +466,13 @@ module Table = struct
 
   let subtitute_a_col (c : col) (mask : bool iarray) (arr : Cell.t iarray) (df : Cell.t t)
       : Cell.t t =
-      let col_c = get_col df c and n = nrows df in
-      let arr = Iarray.sub ~pos:0 ~len:n arr    (* Trim arr, in case it is longer than n *)
-      and mask = Iarray.sub ~pos:0 ~len:n mask    (* Trim mask, in case it is longer than n *)
+      if not @@ Iarray.mem c df.col_ids then df else
+      let col_c = get_col df c in
+      let n = min (Iarray.length mask) (Iarray.length arr) |> min (Iarray.length col_c) in
+      let tail_col_c = Iarray.sub ~pos:n ~len:((Iarray.length col_c) - n) col_c
+      and col_c = Iarray.sub ~pos:0 ~len:n col_c   (* Trim col_c, in case it is longer than n *)
+      and arr = Iarray.sub ~pos:0 ~len:n arr    (* Trim arr, in case it is longer than n *)
+      and mask = Iarray.sub ~pos:0 ~len:n mask   (* Trim mask, in case it is longer than n *)
       in
       let pairs = Iarray.combine col_c arr
       in
@@ -468,7 +481,7 @@ module Table = struct
           (fun mask_i (col_c_i, arr_i) -> if mask_i then arr_i else col_c_i)
           mask pairs
       in
-      add_a_col c new_col_c df
+      add_a_col c (Iarray.append new_col_c tail_col_c) df
 
 end
 

@@ -21,10 +21,10 @@ module type S = sig
   val assign : x -> y -> float -> t -> t
   val evalxy : x -> y -> t -> float
   val normalize : t -> t
-  val create_random : x list -> y list -> t
+  val create_random : x list -> y list -> int -> t
   (* val cdf : t -> t *)
   val fit : (x * y) list -> t
-  val sample : x -> int -> t -> y list
+  val sample : x -> int -> t -> (y option) list
 end
 
 module type MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> S with
@@ -75,15 +75,17 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
   let normalize (f : t) : t =
     XMap.map (fun g -> YPmf.normalize g) f
 
-  let create_random (xls : x list) (yls : y list) : t =
+  let create_random (xls : x list) (yls : y list) (seed : int) : t =
     if (List.is_empty xls) || (List.is_empty yls) then zero
     else
     let states =
       List.map (fun x' -> List.map (fun y' -> (x' , y')) yls) xls
       |> List.flatten
     in
+    let seed = Random.init seed |> Random.get_state in
     let random_floats : float list =
-        QCheck.Gen.generate ~n:(List.length states) (QCheck.Gen.float_range 0.2 0.8)
+        QCheck.Gen.generate ~n:(List.length states) ~rand:seed
+        (QCheck.Gen.float_range 0.2 0.8)
     in
     List.fold_left2 (fun f (x', y') value -> assign x' y' value f)
       zero states random_floats
@@ -112,7 +114,7 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
       List.fold_left fit_some_data (data, zero) unique_xs
       |> fun (_, fitted_f) -> fitted_f
 
-  let sample (xx : x) (n : int) (f : t) : y list=
+  let sample (xx : x) (n : int) (f : t) : (y option) list =
     let pmf = evalx xx f in YPmf.sample n pmf
 
 end

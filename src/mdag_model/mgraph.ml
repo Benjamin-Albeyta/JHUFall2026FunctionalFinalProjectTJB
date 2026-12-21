@@ -52,7 +52,7 @@ module Make_DAG : MAKE_DAG = functor (Ve : VERTEX) -> struct
   type graph = G.t
 
   let list_vertices (g : graph) : vertex list =
-    Topo.fold (fun v acc -> v :: acc) g []
+    Topo.fold (fun v acc -> v :: acc) g [] |> List.rev
 
   let parent_of (v : vertex) (g : graph) : vertex list =
     G.pred_e g v |> List.map (fun ed -> G.E.src ed)

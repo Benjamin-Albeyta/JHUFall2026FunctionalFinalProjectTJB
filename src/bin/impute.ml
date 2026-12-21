@@ -1,6 +1,8 @@
 open Cmdliner
 open Cmdliner.Term.Syntax
 
+open Data
+
 module DAG = Bridge.DAG
 module M = Model.Make_DAG_Model (Bridge.DAG)
 module Table = Processing.Table
@@ -48,6 +50,17 @@ let pair_synthetic_XR (g : DAG.graph) : (string * string) iarray =
   |> List.map (fun x -> (x, "R_" ^ x))
   |> Iarray.of_list
 
+let impute_missing_data_dag
+  (df : datumopt Table.t) (g : DAG.graph) (m : method_kind) : datumopt Table.t =
+  ignore m; (* Currently, not used *)
+  let headers = df.col_ids in
+  let pair = Iarray.map (fun x -> (x, "R_" ^ x)) headers in
+  let g = add_indicator_vertices g pair in
+  let df_with_X_and_R = add_indicators pair df in
+  let fitted_dgp = M.fit_dag df_with_X_and_R g in
+  let imputed_data = M.impute_dag g fitted_dgp df_with_X_and_R in
+  imputed_data
+
 let impute (data_filename : string) (vertex_filename : string) (edge_filename : string) (m : method_kind) : (unit, string) result =
   ignore m; (* Currently, not used *)
   match load_graph vertex_filename edge_filename with
@@ -56,22 +69,22 @@ let impute (data_filename : string) (vertex_filename : string) (edge_filename : 
     match Processing.Table.load data_filename with
     | Error msg -> Error msg
     | Ok missing_data ->
-      match Processing.Table.complete_rows_table missing_data with
-      | exception Invalid_argument msg -> Error msg
-      | complete_data ->
-        let headers = complete_data.Processing.Table.col_ids in
+      (* match Processing.Table.complete_rows_table missing_data with *)
+      (* | exception Invalid_argument msg -> Error msg *)
+      (* | complete_data -> *)
+        (* let headers = missing_data.col_ids in *)
         (* It will create a list of pairs of the form (X, R_X) in Iarrayfor each column in the table *)
-        let pair = Iarray.map (fun x -> (x, "R_" ^ x)) headers in
-        let g = add_indicator_vertices g pair in
-        let missing_data = add_indicators pair missing_data
-        and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
+        (* let pair = Iarray.map (fun x -> (x, "R_" ^ x)) headers in *)
+        (* let g = add_indicator_vertices g pair in *)
+        (* let missing_data = add_indicators pair missing_data in *)
+        (* and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in *)
         (* 9. Fit data using only complete data *)
-        let fitted_dgp = M.fit_complete_case complete_data g in
+        (* let fitted_dgp = M.fit_dag missing_data g in *)
         (* 10. Impute the missing data *)
-        let imputed_data = M.impute_dag missing_data g fitted_dgp in
+        (* let imputed_data = M.impute_dag missing_data g fitted_dgp in *)
         (* 11. Save imputed data to file *)
-        Table.slice_col imputed_data (Iarray.to_list headers)
-        |> Table.map (fun x -> Some x)
+        let imputed_data = impute_missing_data_dag missing_data g m in
+        Table.slice_col imputed_data (Iarray.to_list imputed_data.col_ids)
         |> Table.save "example1-impute_data.csv"
 
 let states_for_column (i : int) : Data.data = 
@@ -98,24 +111,24 @@ let impute_from_synthetic (vertex_filename : string) (edge_filename : string) (m
     | Error msg -> Error msg
     | Ok g -> 
       let pair = pair_synthetic_XR g in
-      let headers = Iarray.map fst pair in
+      (* let headers = Iarray.map fst pair in *)
       let g_with_indicator = add_indicator_vertices g pair in
       let statemap = synthetic_statemap pair in
-      let true_dgp = M.get_random_params statemap g_with_indicator in
+      let true_dgp = M.get_random_params statemap g_with_indicator 10 in
       let true_data = M.sample n g_with_indicator true_dgp in
       let missing_data = Model.StatModel.make_missing (Iarray.to_list pair) true_data in
       match Table.save "example2-synthetic_missing_data.csv" missing_data with
       | Error msg -> Error msg
       | Ok () ->
-        match Table.complete_rows_table missing_data with
-        | exception Invalid_argument msg -> Error msg
-        | complete_data ->
-          let missing_data = add_indicators pair missing_data
-          and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in
-          let fitted_dgp = M.fit_complete_case complete_data g in
-          let imputed_data = M.impute_dag missing_data g fitted_dgp in
-          Table.slice_col imputed_data (Iarray.to_list headers)
-          |> Table.map (fun x -> Some x)
+        (* match Table.complete_rows_table missing_data with *)
+        (* | exception Invalid_argument msg -> Error msg *)
+        (* | complete_data -> *)
+          (* let missing_data = add_indicators pair missing_data *)
+          (* and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in *)
+          (* let fitted_dgp = M.fit_complete_case complete_data g in *)
+          (* let imputed_data = M.impute_dag missing_data g fitted_dgp in *)
+        let imputed_data = impute_missing_data_dag missing_data g m in
+          Table.slice_col imputed_data (Iarray.to_list imputed_data.col_ids)
           |> Table.save "example2-synthetic_impute_data.csv"
 
 type command = 

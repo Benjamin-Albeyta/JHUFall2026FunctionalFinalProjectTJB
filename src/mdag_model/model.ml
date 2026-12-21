@@ -82,13 +82,13 @@ module StatModel : STAT_MODEL = struct
     (* df |> Vmap.map (fun values -> 
             Iarray.of_list (List.sort_uniq Datum.compare (Iarray.to_list values))) *)
 
-  let statemap_to_jointstate (ls : vertex list) (statemap : datamap) : data list =
+  let statemap_to_jointstate (ls : vertex list) (statemap : data Vmap.t) : data list =
     if not @@ List.for_all (fun v -> Vmap.mem v statemap) ls then
-      raise Invalid_input (* All elements of [ls] must be in [statemap] *)
+      invalid_arg "All elements of [ls] must be in [statemap]"
     else
       match List.rev ls with
       | [] -> []
-      | hd :: [] -> [Vmap.find hd statemap]
+      (* | hd :: [] -> [Vmap.find hd statemap] *)
       (* We will recursively create cartesian products.
       Start with V(n-1) x Vn, then V(n-2) x V(v-1) x Vn, until V1 x V2 ... x Vn. *)
       | last_vertex :: others ->
@@ -140,21 +140,24 @@ module type DAG_MODEL = sig
   module G : module type of Make_DAG(Vertex)
   type t
   (* val get_joint : G.t -> t -> Joint.t *)
-  val get_random_params : data Vmap.t -> G.graph -> t
+  val get_random_params : data Vmap.t -> G.graph -> int -> t
   val fit_complete_case : datum Table.t -> G.graph -> t
-  val cond_sample : vertex -> G.graph -> t -> datum Table.t -> datum Table.t
-  val impute_dag : datumopt Table.t -> G.graph -> t -> datum Table.t
+  val fit_dag : datumopt Table.t -> G.graph -> t
+  val impute_v : vertex -> G.graph -> t -> datumopt Table.t -> datumopt Table.t
+  val impute_dag : G.graph -> t -> datumopt Table.t -> datumopt Table.t
   val sample : int -> G.graph -> t -> datum Table.t
 end
 
 (* module type MAKE_DAGMODEL =
   functor (Datum : DATUM) (V : Graph.Sig.VERTEX) -> GRAPHICAL_MODEL *)
 
-module type MAKE_DAG_MODEL =
-  functor (Gee : module type of Make_DAG(Vertex)) -> DAG_MODEL
+module type MAKE_DAG_MODEL = functor
+  (Gee : module type of Make_DAG(Vertex))
+  -> DAG_MODEL
 
-module Make_DAG_Model : MAKE_DAG_MODEL =
-  functor (Gee : module type of Make_DAG(Vertex)) -> struct
+module Make_DAG_Model : MAKE_DAG_MODEL = functor
+  (Gee : module type of Make_DAG(Vertex))
+  -> struct
 
   module G = Gee
 
@@ -172,7 +175,7 @@ module Make_DAG_Model : MAKE_DAG_MODEL =
     |> List.map (fun (v, pa) -> (v, if pa then CondProb CP.zero else Prob P.zero))
     |> Vmap.of_list *)
 
-  let get_random_params (statemap : data Vmap.t) (g : G.graph) : t =
+  let get_random_params (statemap : data Vmap.t) (g : G.graph) (seed : int) : t =
     (* [get_parent_states pa_ls] returns the map from [vertex] to all possible values
     of its parents.
     Example, let d contain "X1" -> [1;2;3], "X2" -> ["a";"b";"c"], "X3" -> [4;5],
@@ -181,7 +184,7 @@ module Make_DAG_Model : MAKE_DAG_MODEL =
     let get_parent_states (pa_ls : vertex list) : data list =
       StatModel.statemap_to_jointstate pa_ls statemap
     and parent_dict : vertex list Vmap.t =
-      Vmap.mapi (fun v _ -> G.G.succ g v) statemap
+      Vmap.mapi (fun v _ -> G.parent_of v g) statemap
     in
     let pa_statemap : data list Vmap.t =
       Vmap.map (fun pa_ls -> get_parent_states pa_ls) parent_dict
@@ -189,51 +192,114 @@ module Make_DAG_Model : MAKE_DAG_MODEL =
     Vmap.merge (fun v pa_states v_states ->
       match v_states, pa_states with
       | Some v_states, Some [] -> Some (Prob (P.create_random v_states))
-      | Some v_states, Some pa_states -> Some (
-          CondProb (CP.create_random pa_states v_states)
-        )
+      | Some v_states, Some pa_states ->
+          Some (CondProb (CP.create_random pa_states v_states seed))
       | _, _ -> None
     ) pa_statemap (Vmap.map Iarray.to_list statemap)
 
-  let fit_complete_case (df : datum Table.t) (g : G.graph) : t =
-    (* [fit_v v df g] returns a [dist] object by fitting the corresponding
-    data in [df]. The returned [dist] is either a distribution p(v) if v has no parent,
-    or p(v | pa(v)) where pa(v) is the non-empty set of parents of [v]. *)
-    let fit_v (v : vertex) (df : datum Table.t) (g : G.graph) : dist =
-      let data_v = Table.get_col df v
-      and pa_v = G.parent_of v g
-      in
-      if List.is_empty pa_v then
-        Prob (P.fit (Iarray.to_list data_v))
-      else
-        let data_pa_v = Table.slice_col df pa_v |> Table.values in
-        let training_data = Iarray.map2 (fun a b -> (a, b)) data_pa_v data_v
-        in CondProb (CP.fit (Iarray.to_list training_data))
+  (* [fit_v v df g] returns a [dist] object by fitting the corresponding
+  data in [df]. The returned [dist] is either a distribution p(v) if v has no parent,
+  or p(v | pa(v)) where pa(v) is the non-empty set of parents of [v]. *)
+  let fit_v (v : vertex) (df : datumopt Table.t) (g : G.graph) : dist =
+    let data_v = Table.get_col df v
+    and pa_v = G.parent_of v g
     in
+    if List.is_empty pa_v then
+      let training_data =   (* filter out only the non-missing data to fit *)
+        data_v |> Iarray.to_list
+        |> List.fold_left (fun acc x -> match x with None -> acc | Some x -> x :: acc) []
+      in
+      Prob (P.fit training_data)
+    else
+      let data_pa_and_v = Table.slice_col df (v :: pa_v) |> Table.rows in
+      let complete_data_mask = (* Select rows in which pa and v are not missing *)
+        data_pa_and_v
+        |> Iarray.map (fun arow -> Iarray.for_all Cell.is_present arow)
+        |> Iarray.to_list
+      in
+      let complete_data_pa =
+        (Table.slice_col df pa_v |> Table.booslice_row) complete_data_mask
+        |> Table.unwrap_missing |> Table.rows (* unwrap *)
+      and complete_data_v =
+        Data.booslice data_v complete_data_mask
+        |> Iarray.map (fun x -> datumopt_to_datum x) (* unwrap *)
+      in
+      let training_data =
+        Iarray.map2 (fun a b -> (a, b)) complete_data_pa complete_data_v
+        |> Iarray.to_list
+        (* Data.booslice training_data complete_data_mask *)
+      (* let training_data = Iarray.map2 (fun a b -> (a, b)) data_pa_v data_v *)
+      in CondProb (CP.fit training_data)
+
+  let fit_complete_case (df : datum Table.t) (g : G.graph) : t =
+    let df_opt = Table.map (fun x -> Some x) df
+    in
+    List.fold_left (fun acc v -> Vmap.add v (fit_v v df_opt g) acc)
+    Vmap.empty (G.list_vertices g)
+
+  let fit_dag (df : datumopt Table.t) (g : G.graph) : t =
     List.fold_left (fun acc v -> Vmap.add v (fit_v v df g) acc)
     Vmap.empty (G.list_vertices g)
 
-  let cond_sample (v : vertex) (g : G.graph) (params : t) (df : datum Table.t)
-    : datum Table.t =
-    let new_sample_v : datum list =
-      match Vmap.find v params with
-      | Prob f -> P.sample 1 f
+  (* let cond_sample (v : vertex) (g : G.graph) (params : t) (df : datum Table.t)
+    : datumopt Table.t =
+    (* return a list of 'values'. A 'value' could be [Some x] or [None].
+    [None] happens when params lack the binding needed to sample. This is 
+    positivity violation problem. The solution is when violated, sample [None] *)
+    let new_sample_v : datumopt list =
+      let f' = try Vmap.find v params with Not_found -> Prob P.zero in
+      match f' with
+      | Prob f -> P.sample (Table.nrows df) f
       | CondProb f ->
         let pa_v = G.parent_of v g in
         if not @@ List.for_all (fun pa -> Iarray.mem pa df.col_ids) pa_v then
           raise Invalid_input
         else
-          let data_pa_v = Table.slice_col df pa_v |> Table.values |> Iarray.to_list
+          let data_pa_v =
+            Table.slice_col df pa_v |> Table.rows |> Iarray.to_list
           in
           List.map (fun row -> CP.sample row 1 f |> List.hd) data_pa_v
     in
-    let new_sample_v : datumopt iarray =
-      new_sample_v |> List.map (fun x -> Some x) |> Iarray.of_list
+    let df_opt = Table.map (fun x -> Some x) df
     in
-    Table.add_a_col v new_sample_v (Table.map (fun x -> Some x) df)
-    |> Table.unwrap_missing
+    Table.add_a_col v (Iarray.of_list new_sample_v) df_opt *)
 
-  let impute_dag (df : datumopt Table.t) (g : G.graph) (params : t) : datum Table.t =
+  let impute_v (v : vertex) (g : G.graph) (params : t) (df : datumopt Table.t)
+    : datumopt Table.t =
+    let v_is_in_df = Iarray.mem v df.col_ids
+    and col_v = Table.get_col df v
+    in
+    (* only impute when: (i) there isnt a column v, or (ii) there is a column v with missing data *)
+    if v_is_in_df && Iarray.for_all (fun x -> Cell.is_present x) col_v then
+      df    (* skip when there is a column v with no missing data *)
+    else
+    let f' = try Vmap.find v params with Not_found -> Prob P.zero in
+    let new_sample_v : datumopt list =
+      match f' with
+      | Prob f -> P.sample (Table.nrows df) f
+      | CondProb f ->
+        let pa_v = G.parent_of v g in
+        if not @@ List.for_all (fun pa -> Iarray.mem pa df.col_ids) pa_v then
+          raise Invalid_input
+          (* note that this requires [pa_v] exists in df_parents_v,
+          which is true when we list vertices according to topological order *)
+        else
+        let data_pa_v =
+          Table.slice_col df pa_v
+          |> Table.map datumopt_to_datum
+          |> Table.rows |> Iarray.to_list
+        in
+        List.map (fun row -> CP.sample row 1 f |> List.hd) data_pa_v
+    in
+    if not v_is_in_df then (* (i) there isnt a column v ==> fully missing *)
+      Table.add_a_col v (Iarray.of_list new_sample_v) df
+    else    (* (ii) there is a column v with missing data *)
+      let mask_missing_v = (* bool mask, true when missing, false when not missing *)
+          Table.get_col df v |> Iarray.map (fun x -> not (Cell.is_present x))
+      in
+      Table.subtitute_a_col v mask_missing_v (Iarray.of_list new_sample_v) df
+
+  let impute_dag (g : G.graph) (params : t) (df : datumopt Table.t) : datumopt Table.t =
     (*
       [impute_dag df params] creates a new datamap retaining all non-missing values in [din],
       and substituting all missing values with values.
@@ -251,46 +317,31 @@ module Make_DAG_Model : MAKE_DAG_MODEL =
         return the new data table without missing values
       ```
     *)
-    let impute_v (v : vertex) (df : datumopt Table.t) (g : G.graph) (params : t)
-      : datumopt Table.t =
-      let pa_v = G.parent_of v g in
-      let df_parents_v = Table.slice_col df pa_v |> Table.unwrap_missing in
-      let new_sample_v = (cond_sample v g params df_parents_v |> Table.get_col) v in
-        (* note that cond_sample requires [pa_v] exists in df_parents_v,
-        which is true when we list vertices according to topological order *)
-      let col_v = Table.get_col df v in
-      let mask_missing_v = (* bool mask, true when missing, false when not missing *)
-        if (Iarray.length col_v) == 0 then    (* df does not contain column for v ==> fully missing *)
-          Data.arange (Table.nrows df) |> List.map (fun _ -> true) |> Iarray.of_list
-        else
-          Table.get_col df v |> Iarray.map (fun x -> not (Cell.is_present x))
-      in
-      Table.subtitute_a_col v mask_missing_v
-        (Iarray.map (fun x -> Some x) new_sample_v) df
-    in
-    let vertices = G.list_vertices g (* Vertices are listed in topological order, hence parents of a vertex v always come first in the list *)
-    in
-    List.fold_left (fun acc v -> impute_v v acc g params) Table.empty vertices
-    |> Table.unwrap_missing
+    let vertices = G.list_vertices g in (* Vertices are listed in topological order, hence parents of a vertex v always come first in the list *)
+    if (List.length vertices) == 0 then df else
+    let first_vertex = List.hd vertices in
+    if not (Iarray.mem first_vertex df.col_ids) then df else
+    List.fold_left (fun acc v -> impute_v v g params acc) df vertices
 
-    let sample (n : int) (g : G.graph) (params : t) : datum Table.t =
-      let first_vertex = G.list_vertices g |> List.hd in
-      let first_col = Data.arange n |> List.map (fun _ -> None) |> Iarray.of_list in
-      let row_ids = Data.arange n |> List.map (fun x -> string_of_int x) |> Iarray.of_list
+  let sample (n : int) (g : G.graph) (params : t) : datum Table.t =
+    let first_vertex = G.list_vertices g |> List.hd in
+    let f' = try Vmap.find first_vertex params with Not_found -> Prob P.zero in
+    match f' with
+    | CondProb _ -> Table.empty
+    | Prob f ->
+      if P.equal f P.zero then Table.empty else
+      let first_col = P.sample n f |> Iarray.of_list in
+      let row_ids = Iarray.init n (fun x -> string_of_int x)
       in
-      let prob = Vmap.find first_vertex params in
       let kind =
-        match prob with
-        | Prob f -> P.bindings f |> List.hd
-                    |> fun (v_datum, _) -> Cell.what_kind v_datum
-        | CondProb f -> CP.bindings f |> List.hd |> fun (_, g) -> List.hd g
-                    |> fun (v_datum, _) -> Cell.what_kind v_datum
+        P.bindings f |> List.hd |> fun (v_datum, _) -> Cell.what_kind v_datum
       in
-      let init_df : datumopt Table.t=
+      let init_df : datumopt Table.t =
         { values = Iarray.of_list [first_col] ; col_ids = Iarray.of_list [first_vertex]
         ; row_ids = row_ids ; kinds = Iarray.of_list [kind]}
       in
-        impute_dag init_df g params
+      init_df |> Table.unwrap_missing
+        (* impute_dag g params init_df |> Table.unwrap_missing *)
 
 end
 

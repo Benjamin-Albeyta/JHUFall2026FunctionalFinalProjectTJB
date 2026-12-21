@@ -151,21 +151,28 @@ module type DAG_MODEL = sig
 
   (** Suppose [s] is a statemap - a map from vertices to lists of their possible values,
   e.g., [v1] maps to [[1;2;3]], [v2] maps to [["a";"b";"c";"d"]],
-  [get_random_params s g] returns a random parameterization Markov to the graph [g].
+  [get_random_params s g seed] returns a random parameterization Markov to the graph [g].
   The values of this params are random, and the probability/conditional probability
   p(v | pa) involved are positive for all values of [v] and [pa].
   For example, if [v2] is the only parent of [v1],
   then that means [p(v1|v2) > 0] for all values of [v1], [v2]. *)
-  val get_random_params : data Vmap.t -> G.graph -> t
+  val get_random_params : data Vmap.t -> G.graph -> int -> t
 
   (** If [df] is a fully observed data table and [g] is a DAG,
   [fit_complete_case df g] returns a maximum likelihood estimate
   of the DAG parameterization relative to the graph [g]. *)
   val fit_complete_case : datum Table.t -> G.graph -> t
 
+  (** If [df] is a missing data table and [g] is a DAG,
+  [fit_complete_case df g] returns a maximum likelihood estimate
+  of the DAG parameterization relative to the graph [g]. In particular, for each
+  [v], it obtains the complete case data set for [v] and parents of [v only], and then
+  fit the parameter for the DAG factor of [v] on this data set. *)
+  val fit_dag : datumopt Table.t -> G.graph -> t
+
   (**
     Given a vertex [v], a DAG [g], a parameterization [theta],
-    and a data table [df], [cond_sample n v g theta df] samples a new column of values
+    and a data table [df], [impute_v n v g theta df] samples a new column of values
     for [v] and replace the binding of [v] in [df] with this new column.
     In particular,
     + Let [pa_v] be the parents of [v] in [g].
@@ -177,7 +184,7 @@ module type DAG_MODEL = sig
     + Replace the value [col_v] of the binding of [v] in [df] with [col_v'].
     + Return the new data table.
   *)
-  val cond_sample : vertex -> G.graph -> t -> datum Table.t -> datum Table.t
+  val impute_v : vertex -> G.graph -> t -> datumopt Table.t -> datumopt Table.t
 
   (**
     [impute_dag df g theta] returns a new data table without missing values.
@@ -192,7 +199,7 @@ module type DAG_MODEL = sig
     then sample from {%latex: p(V_3 | V_1 = v1, V_2 = v2)%}.
     + Finally, return the data table without missing values.
   *)
-  val impute_dag : datumopt Table.t -> G.graph -> t -> datum Table.t
+  val impute_dag : G.graph -> t -> datumopt Table.t -> datumopt Table.t
 
   (** [sample n g theta] returns a data table with [n] rows sampled from the
   joint {%latex: p_{\theta} %}. This is exactly [impute_dag df g theta] where [df] is
@@ -201,8 +208,9 @@ module type DAG_MODEL = sig
 
 end
 
-module type MAKE_DAG_MODEL =
-  functor (Gee : module type of Make_DAG(Vertex)) -> DAG_MODEL
+module type MAKE_DAG_MODEL = functor
+  (Gee : module type of Make_DAG(Vertex))
+  -> DAG_MODEL
 
 module Make_DAG_Model : MAKE_DAG_MODEL
 

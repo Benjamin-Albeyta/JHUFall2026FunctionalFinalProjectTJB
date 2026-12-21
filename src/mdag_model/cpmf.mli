@@ -77,7 +77,7 @@ module type S = sig
     That is, for all x, f'(.|x) is the normalized pmf of f(.|x).
   *)
 
-  val create_random : x list -> y list -> t
+  val create_random : x list -> y list -> int -> t
   (**
     Given a list [ls] of paired values (or single value),
     [get_random_dist ls] returns a CPMF [f] (or PMF) s.t the probability
@@ -96,7 +96,7 @@ module type S = sig
     of finding [y] in all elements of [xylist] with [x].
   *)
 
-  val sample : x -> int -> t -> y list
+  val sample : x -> int -> t -> (y option) list
   (** If [n] is positive and [normalize f(x)] is non [zero],
       [sample x n f] returns a list of [n] independence elements sampled from
       the CPMF f(.|x), where every sampled value belongs to the support of f(.|x).
