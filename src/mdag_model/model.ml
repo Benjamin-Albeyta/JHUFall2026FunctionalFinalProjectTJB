@@ -14,7 +14,7 @@ type dist = Prob of P.t | CondProb of CP.t
 module type STAT_MODEL = sig
   type t
 
-  val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
+  (* val to_list_find : vertex list -> 'a Table.t -> 'a Table.t *)
   val make_missing : (vertex * vertex) list -> datum Table.t -> datumopt Table.t
   val assign_statemap : vertex -> data -> data Vmap.t -> data Vmap.t
   val data_to_statemap : datum Table.t -> data Vmap.t
@@ -37,8 +37,8 @@ module StatModel : STAT_MODEL = struct
 
   (* --------------------- Helper functions --------------------- *)
 
-  let to_list_find (v_ls : vertex list) (df : 'a Table.t) : 'a Table.t =
-    Table.slice_col df v_ls |> Table.transpose
+  (* let to_list_find (v_ls : vertex list) (df : 'a Table.t) : 'a Table.t =
+    Table.slice_col df v_ls |> Table.transpose *)
     (* List.fold_right
       (fun v acc -> try (Vmap.find v df) :: acc with Not_found -> acc) v_ls []
     |> Iarray.of_list

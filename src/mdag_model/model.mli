@@ -56,7 +56,7 @@ module type STAT_MODEL = sig
     [to_list_find [v1;v4;v3] df] first finds the columns of values bound to those keys,
     e.g., [col1;col4;col3]. Then, with the assumption that these columns have equal
     length, turn the list of columns to the list of rows. *)
-  val to_list_find : vertex list -> 'a Table.t -> 'a Table.t
+  (* val to_list_find : vertex list -> 'a Table.t -> 'a Table.t *)
 
   (** Given a list [l] of vertex pairs [(Xi, Ri)] and fully observed data table [df],
   [make_missing l df] returns a data table with missing data by applying consistency rule.

@@ -172,7 +172,7 @@ let test16 _ =
     (* map_to_csv: a map with no columns *)
     assert_equal "" (Table.map_to_csv (Iarray.of_list [])Table.PosMap.empty);
     (* No complete rows in the table *)
-    assert_raises (Invalid_argument "complete_rows_table: no complete rows in the table")
+    assert_raises (Invalid_argument "Table.complete_rows_table: no complete rows in the table")
       (fun () -> Table.complete_rows_table (Table.slice_row t ["1"; "2"]));
     (* a table with no columns has no rows *)
     assert_equal 0 (Table.nrows (Table.slice_col t []));
