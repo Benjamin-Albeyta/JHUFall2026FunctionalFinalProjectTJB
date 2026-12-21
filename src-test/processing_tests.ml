@@ -177,9 +177,11 @@ let test16 _ =
     (* a table with no columns has no rows *)
     assert_equal 0 (Table.nrows (Table.slice_col t []));
     (* a column name that is not in the table *)
-    match Table.slice_col t ["nonexistent"] with
+    assert_raises (Invalid_argument "Table.slice_col: a slicing column is not in data table")
+      (fun () -> Table.slice_col t ["nonexistent"])
+    (* match Table.slice_col t ["nonexistent"] with
     | exception e -> assert_equal "Processing.Invalid_input" (Printexc.to_string e)
-    | _ -> assert_failure "expected an exception for an unknow column"
+    | _ -> assert_failure "expected an exception for an unknow column" *)
 
   let series =
     "Student tests" >::: [ "csv test" >:: test1;

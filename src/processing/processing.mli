@@ -126,6 +126,9 @@ module Table : sig
     - the length of headers is exactly the number of columns *)
   val is_normal : 'a t -> bool
 
+  (** Tranpose a 2d matrix *)
+  val transpose_grid : 'a iarray iarray -> 'a iarray iarray
+
   (** [ncols df] returns the number or cols from the table [df] *)
   val ncols : 'a t -> int
 
@@ -134,6 +137,20 @@ module Table : sig
 
   (** [normalize df] returns a new table [df'] with columns of [df'] have the same length *)
   (* val trim : 'a t -> 'a t *)
+
+  (** [index_of_col df c] returns the integer index of [c], where 0 is the first column
+  and n-1 is the last column. Raise invalid_arg if [c] is not a column name in [df] *)
+  val index_of_col : 'a t -> col -> int
+
+  (** [index_of_row df r] returns the integer index of [r], where 0 is the first row
+  and n-1 is the last row. Raise invalid_arg if [r] is not a row name in [df] *)
+  val index_of_row : 'a t -> string -> int
+
+  (** [get_col df c] returns the ['a iarray] corresponding to column [c] in [df] *)
+  val get_col : 'a t -> col -> 'a iarray
+
+  (** [get_row df r] returns the ['a iarray] corresponding to row [r] in [df] *)
+  val get_row : 'a t -> string -> 'a iarray
 
   (** [get df r c] returns the value at row [r] and column [c] of the table [df] *)
   val find : 'a t -> int -> col -> 'a
@@ -221,30 +238,6 @@ module Table : sig
   *)
   val fold_down_row : ('acc -> 'a -> 'acc) -> 'acc iarray -> 'a t -> 'acc iarray
 
-  (** [slice_col df lcol] return a new table [df'] with cols are the only cols in [lcol],
-  in that exact order.  This function could be used to permute column's positions.
-  Example: [slice_col df ["B"; "X2"]] gives
-    |    | X1  | X2  |  A  |  B  |         |    |  B  | X2  |
-    |----|-----|-----|-----|-----|         |----|-----|-----|
-    | 1  | "a" | "e" | "i" | "m" |         | 1  | "m" | "e" |
-    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "n" | "f" |
-    | 3  | "c" | "g" | "k" | "o" |         | 3  | "o" | "g" |
-    | 4  | "d" | "h" | "l" | "p" |         | 4  | "p" | "h" |
-  *)
-  val slice_col : 'a t -> col list -> 'a t
-
-  (** [slice_row df lrow] return a new table [df'] with rows are the only rows in [lrow],
-  in that exact order.  This function could be used to permute row's positions.
-  Example: [slice_row df ["3"; "2"; "4"]] gives
-    |    | X1  | X2  |  A  |  B  |         |    | X1  | X2  |  A  |  B  |
-    |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
-    | 1  | "a" | "e" | "i" | "m" |         | 3  | "c" | "g" | "k" | "o" |
-    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "b" | "f" | "j" | "n" |
-    | 3  | "c" | "g" | "k" | "o" |         | 4  | "d" | "h" | "l" | "p" |
-    | 4  | "d" | "h" | "l" | "p" |                                       
-  *)
-  val slice_row : 'a t -> string list -> 'a t
-
   (** Let [mask] be a Boolean [list] with length equal the number of columns in [df],
   [booslice_col df mask] return a new table [df'] only the cols corresponding to the
   [true] element in [mask], in that exact order.
@@ -271,11 +264,29 @@ module Table : sig
   *)
   val booslice_row : 'a t -> bool list -> 'a t
 
-  (** [get_col df c] returns the ['a iarray] corresponding to column [c] in [df] *)
-  val get_col : 'a t -> col -> 'a iarray
+  (** [slice_col df lcol] return a new table [df'] with cols are the only cols in [lcol],
+  in that exact order.  This function could be used to permute column's positions.
+  Example: [slice_col df ["B"; "X2"]] gives
+    |    | X1  | X2  |  A  |  B  |         |    |  B  | X2  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 1  | "m" | "e" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "n" | "f" |
+    | 3  | "c" | "g" | "k" | "o" |         | 3  | "o" | "g" |
+    | 4  | "d" | "h" | "l" | "p" |         | 4  | "p" | "h" |
+  *)
+  val slice_col : 'a t -> col list -> 'a t
 
-  (** [get_row df r] returns the ['a iarray] corresponding to row [r] in [df] *)
-  val get_row : 'a t -> string -> 'a iarray
+  (** [slice_row df lrow] return a new table [df'] with rows are the only rows in [lrow],
+  in that exact order.  This function could be used to permute row's positions.
+  Example: [slice_row df ["3"; "2"; "4"]] gives
+    |    | X1  | X2  |  A  |  B  |         |    | X1  | X2  |  A  |  B  |
+    |----|-----|-----|-----|-----|         |----|-----|-----|-----|-----|
+    | 1  | "a" | "e" | "i" | "m" |         | 3  | "c" | "g" | "k" | "o" |
+    | 2  | "b" | "f" | "j" | "n" |   ==>   | 2  | "b" | "f" | "j" | "n" |
+    | 3  | "c" | "g" | "k" | "o" |         | 4  | "d" | "h" | "l" | "p" |
+    | 4  | "d" | "h" | "l" | "p" |                                       
+  *)
+  val slice_row : 'a t -> string list -> 'a t
 
   (** [sort_col df] returns a new [df'] with the columns sorted according to the
   auto-derived compare rule of type [col]. *)
