@@ -188,7 +188,7 @@
         edges: await fileText(fileForm, "edges"),
         method: fileForm.elements.method.value,
       }),
-      (result, payload) => showTable("Imputed data", result.imputed, "imputed_data.csv", payload.data));
+      (result, payload) => showTable("Imputed data", result.imputed, "imputed_data.csv", null));
   });
 
   const syntheticForm = document.getElementById("synthetic-form");
@@ -202,7 +202,7 @@
         method: syntheticForm.elements.method.value,
       }),
       (result) => {
-        showTable("Imputed data", result.imputed, "synthetic_imputed_data.csv", result.missing);
+        showTable("Imputed data", result.imputed, "synthetic_imputed_data.csv", null);
         showTable("Generated data with hidden values", result.missing, "synthetic_missing_data.csv", null);
       });
   });
