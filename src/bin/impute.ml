@@ -3,9 +3,11 @@ open Cmdliner.Term.Syntax
 
 open Data
 
+module Bridge = Processing.Bridge
 module DAG = Bridge.DAG
 module M = Model.Make_DAG_Model (Bridge.DAG)
 module Table = Processing.Table
+
 
 type method_kind = Em | Mice | Pm
 let method_conv : method_kind Arg.conv  = 

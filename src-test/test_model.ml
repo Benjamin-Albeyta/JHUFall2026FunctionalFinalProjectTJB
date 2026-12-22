@@ -7,6 +7,7 @@ open Model
 module DAG = Make_DAG(Vertex)
 module MDAG = Make_DAG_Model(DAG)
 module G = DAG.G
+module Bridge = Processing.Bridge
 
 let g1 =
   let g = G.create () in
@@ -399,6 +400,10 @@ module DAGModelTests = struct
     ; assert_equal (2.0 /. 3.0)
       (CP.evalxy (Iarray.of_list [StringCell "1"]) (IntCell 1) cp_X1_given_X2) *)
     *)
+  let test_edge_cases _ =
+    assert_raises (Invalid_argument "All elements of [ls] must be in [statemap]") 
+    (fun () -> StatModel.statemap_to_jointstate ["Z"] statemap_g2)
+
 
   let series =
     "DAG Model tests" >::: [
@@ -407,6 +412,7 @@ module DAGModelTests = struct
       ; "State map 3" >:: test_statemap_3
       ; "Sample data" >:: test_sample_data_1
       ; "Missing data and Imputation 1" >:: test_missing_data_1
+      ; "Edge cases" >:: test_edge_cases
       (* ; "make missing " >:: test_makemissing *)
       (* ; "fit" >:: test_fit *)
     ]

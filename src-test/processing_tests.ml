@@ -3,6 +3,7 @@ open Processing
 
 open Data
 module D = Make_Data(Datum)
+module Bridge = Processing.Bridge
 
   
 let table = Table.load "data.csv" |> Table.extract_table

@@ -16,7 +16,10 @@ let pmf_tests _ =
   assert_equal [(1, -1.0)] (f |> IntPmf.bindings);
   assert_equal true (f |> IntPmf.assign 1 0.0 |> IntPmf.equal IntPmf.zero);
   assert_equal (-1.0) (f |> IntPmf.eval 1);
-  assert_equal (0.0) (f |> IntPmf.eval 10)
+  assert_equal (0.0) (f |> IntPmf.eval 10);
+  assert_equal [None; None] IntPmf.(sample 2 zero);
+  assert_equal [] IntPmf.(create_random [] |> bindings);
+  assert_equal [] IntPmf.(sample 0 (fit[1]))
 
 let cpmf_tests _ =
   let f = IntCpmf.(zero |> assign 1 1 (-1.0))
@@ -37,7 +40,10 @@ let cpmf_tests _ =
     |> IntCpmf.equalx IntCpmf.zero_on_y);
   assert_equal (-1.0) (f |> IntCpmf.evalxy 1 1);
   assert_equal (0.0) (f |> IntCpmf.evalxy 1 10);
-  assert_equal (0.0) (f |> IntCpmf.evalxy 0 10)
+  assert_equal (0.0) (f |> IntCpmf.evalxy 0 10);
+  assert_equal [] IntCpmf.(create_random [] [1] 0 |> bindings);
+  assert_equal [] IntCpmf.(create_random [1] [] 0 |> bindings);
+  assert_equal [] IntCpmf.(fit [] |> bindings)
 
 let series =
   "CPMF and PMF tests" >::: [

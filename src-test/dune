@@ -1,7 +1,7 @@
 (library
   (name processing_tests)
   (modules processing_tests)
-  (libraries ounit2 processing data bridge))
+  (libraries ounit2 processing data))
 
 (library
  (name test_cpmf)
@@ -11,7 +11,7 @@
 (library
  (name test_model)
  (modules test_model)
- (libraries ounit2 ocamlgraph data processing bridge mgraph model))
+ (libraries ounit2 ocamlgraph data processing mgraph model))
 
 (executable
   (name tests)

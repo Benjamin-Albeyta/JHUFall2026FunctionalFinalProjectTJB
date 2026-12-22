@@ -347,3 +347,22 @@ type dataopt_map = dataopt Vmap.t
 (** Helper function converting data table of type [dataopt_map] to data table of type
 [datamap]. Fail if input table has missing data. *)
 val dataoptmap_to_datamap : dataopt_map -> datamap
+
+module Bridge : sig
+  module DAG : module type of Mgraph.Make_DAG(Mgraph.Vertex)
+  module UG : module type of Mgraph.Make_UG(Mgraph.Vertex)
+
+  (** [table_to_dataopt_map t] Convert a table to a dataopt_map. *)
+  val table_to_dataopt_map : Cell.t Table.t -> dataopt_map
+
+  (** [datamap_to_csv headers datamap] Convert a datamap to a CSV string. The columns are written in the order of [headers].
+      Raises [Invalid_argument] if a name in [headers] is not in [datamap], or if the columns have different lengths. *)
+  val datamap_to_csv : string iarray -> datamap -> string
+
+  (** [csvs_to_graph vertex_of_string vertex_path edge_path] Convert CSV files to a graph *)
+  val csvs_to_graph :
+    (string -> Mgraph.Vertex.t) ->
+    string ->
+    string ->
+    (DAG.graph, string) result
+end
