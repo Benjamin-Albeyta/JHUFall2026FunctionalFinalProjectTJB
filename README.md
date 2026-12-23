@@ -91,15 +91,21 @@ The program `src/bin/impute.ml` uses these files as follows. The test file `src-
 
 ## What works
 
+### Implementation
+
 Entire pipeline is online, so can do the following
 
-1. Given a graph, randomly choose a dgp, then sample true data from it.
+1. Given a directed acyclic graph, randomly choose a dgp, then sample true data from it. The supported variables include fully observed variable (C), potentially missing variables (Xi) and their indicator variables (Ri).
 2. From true data, make the data missing.
-3. Read missing data from file, read graph from vertex and edge files.
-4. Fit a dgp from the missing data, each vertex on the rows where it and its parents are recorded.
-5. Impute missing data value.
+3. Save both true data and missing data to files.
+4. Read missing data from file, read graph from vertex and edge files.
+5. Fit a model using the missing data. For DAG model, each vertex $v$ corresponds to the distribution $p(v | pa(v))$, where $pa(v)$ is the set of parents of $v$ according to the graph.
+6. Impute missing data value in the missing data using the fitted distribution.
 
-Codes used for the pipeline are tested with coverage about 95% (`cpmf.ml`, `pmf.ml`, `model.ml` and `processing.ml`, as reported by `bisect-ppx-report summary`).
+### Testing
+
+1. Codes used for the pipeline are tested with coverage about 95% (`cpmf.ml`, `pmf.ml`, `model.ml` and `processing.ml`, as reported by `bisect-ppx-report summary`).
+2. The entire pipeline is tested 10 times on 2 different graphs (`g3` and `g_bMAR`)
 
 ## How to run
 
@@ -142,10 +148,13 @@ bisect-ppx-report html && open _coverage/index.html
 
 ## Further Work That Can be Done
 
-1. Implement the model for EM method which wasn't completed.
-2. Work on debugging the current test results for test_missing_data_1 in test_model.ml; where the difference is currently at .9 just so that the tests are successful; current results are roughly 0.6 but the results should ideally be around 0.2; working on finding what the mathematical issue is that's currently causing the disparity in terms of expected results.
-3. Further refine and work on cleaning up the code (specifics to be added later)
-
+1. Current EM method is maximum likelihood for $p(v | pa(v), R=1)$ where $v$ are the potentially missing variable, meaning maximum likelihood conditioned on complete data. Next step is to implement a general EM which is applied on the entire joint. This will allow the method to be applied on a larger class of graphs.
+2. Work on debugging the current test results for `test_impute_g3` and `test_impute_bMAR` in `test_model.ml`; where the difference is currently at .6 just so that the tests are successful; the results should ideally be around 0.2; working on finding what the mathematical issue is that's currently causing the disparity in terms of expected results.
+3. Implement the MICE method for Undirected Graph.
+3. Implement a test suit which run a method on randomly created graph for N times.
+This needs time out handling.
+4. Extend the method to continuous variable, i.e., linear regression, generalized linear model, etc
+5. Further refine the modules
 
 ## AI Usage
 
@@ -160,6 +169,7 @@ bisect-ppx-report html && open _coverage/index.html
 - AI has been used to assist in code validation, testing, correctness, and quality checking
   - Example: see the `code_review_report.pdf`
   - We don't ask for code rewrite, we just want a report
+  - Fix bugs that AI pointed out.
 
 ### Detailed Trung's AI Usage
 

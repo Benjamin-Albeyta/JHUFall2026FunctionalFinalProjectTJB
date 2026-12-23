@@ -145,6 +145,10 @@ module type DAG_MODEL = sig
   (** The type of the DAG parameterization *)
   type t
 
+  (** [to_vmap theta] returns a map from [vertex] to distribution [dist] p(v | pa(v)).
+  This is exactly the parameterization [theta] under the hood. *)
+  val to_vmap : t -> dist Vmap.t
+
   (** Given a paramterization [theta] and a graph [g], [get_joint theta] returns the
   joint distribution {%latex: p_{\theta}(\mathbb{V})%} over all variables in [g]. *)
   (* val get_joint : G.t -> t -> Joint.t *)
@@ -225,7 +229,7 @@ module type MAKE_DAG_MODEL = functor
 module Make_DAG_Model : MAKE_DAG_MODEL
 
 (*
-
+TODO
 (**
   Signature for the MICE method
 

@@ -3,10 +3,6 @@ module type COMPARABLE = sig
   val compare : t -> t -> int
 end
 
-(**
-  Output signature of the functor Make(X).
-  This is the module of all conditional maps on comparable YY conditioning on XX.
-*)
 module type S = sig
   type x
   type y
@@ -46,11 +42,9 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
 
   let equalx f g = YPmf.equal f g
 
+  (* [evalx xx f] returns the pmf f(.|xx) in the bindings [f].
+    If not found then return the zero function on Y.  *)
   let evalx (xx : x) (f : t) : fy =
-    (**
-      [evalx xx f] returns the pmf f(.|xx) in the bindings [f].
-      If not found then return the zero function on Y.
-    *)
     try XMap.find xx f with Not_found -> zero_on_y
 
   let bindings (f : t) =
@@ -61,8 +55,7 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
     let old_pmf = evalx xx f in
     let new_pmf = YPmf.update yy g old_pmf in
     if equalx new_pmf zero_on_y then
-      XMap.remove xx f
-      (* Don't store zero value *)
+      XMap.remove xx f (* Don't store zero value *)
     else
       XMap.add xx new_pmf f
 
@@ -82,7 +75,9 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
       List.map (fun x' -> List.map (fun y' -> (x' , y')) yls) xls
       |> List.flatten
     in
-    let seed = Random.init seed |> Random.get_state in
+    let seed = Random.init seed |> Random.get_state
+    in
+
     (* sample [q2;...;qn], and then the probability [p1;...;pn] is determined as
     pi = qi / sum([1;q2;...;qn]) for i>=2, and p1 = 1 / sum([1;q2;...;qn]) *)
     let random_qs : float list =
@@ -90,24 +85,21 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
         (QCheck.Gen.float_range 2.0 5.0)
     in
     let random_ps = 1.0 :: random_qs
+
     in
     List.fold_left2 (fun f (x', y') value -> assign x' y' value f)
       zero states random_ps
     |> normalize
-
-  (* let cdf (f : t) : t =
-    XMap.map (fun g -> YPmf.cdf g) f *)
 
   let fit (data : (x * y) list) : t =
     if List.is_empty data then zero else
     let unique_xs =
       data |> List.map (fun (x, _) -> x) |> List.sort_uniq Xx.compare
     and
+
+    (* fit a part of [data'] that matches [xx] to [f] to get [fitted_f]
+      then returning [(remaining_data, fitted_f)] *)
     fit_some_data (data', f: (x * y) list * t) (xx : x) : (x * y) list * t =
-      (**
-        fit a part of [data'] that matches [xx] to [f] to get [fitted_f]
-        then returning [(remaining_data, fitted_f)]
-      *)
       let (matched_data, remaining_data) =
         List.partition (fun (xx', _) -> 0 == (Xx.compare xx' xx)) data'
         (* matched_data has elements of the form (xx, _)

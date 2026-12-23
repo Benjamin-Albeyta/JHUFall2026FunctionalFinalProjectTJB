@@ -40,44 +40,43 @@
 
 (** Input signature for the [Make] functor as required by [Map.Make]. *)
 module type COMPARABLE = sig
-  type t
   (** [t] is any type that can be compared. *)
+  type t
 
-  val compare : t -> t -> int
   (** [compare a b] is [-1] if [a] is less than [b],
       [1] if [a] is greater than [b], and [0] otherwise. *)
+  val compare : t -> t -> int
 end
 
 (** Output signature of the [Make] functor. *)
 module type S = sig
 
-  type x
   (** Type of the values in the categorical space [\mathcal{X}]. *)
+  type x
 
-  type t
   (** Type of real-valued functions over [x], represented as finite maps.
       Values [f(x)] for [x] outside the map's support are zero, and these
       binding are not stored.
   *)
+  type t
 
-  val zero : t
   (** The zero function, mapping every value to [0.0]. *)
+  val zero : t
 
-  val trim : t -> t
   (** [trim f] returns a function [f'] with all the bindings in [f]
       at [x] where [f(x) > 0.0].
   *)
+  val trim : t -> t
 
-  val equal : t -> t -> bool
   (** [equal f g] return [true] if [f] and [g] have the same support,
       and [f(x) = g(x)] for every [x] in the support. *)
+  val equal : t -> t -> bool
 
-  val eval : x -> t -> float
   (** [eval x f] returns [f(x)] if [x] is in the support of [f],
       and returns [0.0] if [x] is outside the support of [f].
   *)
+  val eval : x -> t -> float
 
-  val bindings : t -> (x * float) list
   (**
     [bindings f] returns the bindings of [f] as a list of elements [(x, f(x))].
     Only [x] in the support of [f] are in the list.
@@ -85,20 +84,20 @@ module type S = sig
     with respect to the ordering [Xx.compare],
     where [Xx] is the argument given to [Make]. 
   *)
+  val bindings : t -> (x * float) list
 
-  val update : x -> (float -> float) -> t -> t
   (** [update x g f] returns a function [f'] that agrees with [f]
       everywhere except possibly at [x], where [f'(x) = g (f(x))].
       If [f'(x) = 0.0], then the binding [(x, f'(x))] is not stored.
   *)
+  val update : x -> (float -> float) -> t -> t
 
-  val assign : x -> float -> t -> t
   (** [assign x y f] returns a function [f'] that agrees with [f]
       everywhere except at [x], where [f'(x) = y].
       If [f'(x) = 0.0], then the binding [(x, f'(x))] is not stored.
   *)
+  val assign : x -> float -> t -> t
 
-  val normalize : t -> t
   (** [normalize f] returns a new function [g].
       - If [f] is the zero function then so is [g].
       - If [f] is non-negative and not the zero function
@@ -106,15 +105,15 @@ module type S = sig
         If [g(x) = 0.0] for any [x], then the binding [(x, g(x))] is not stored.
       - Otherwise [f] has some negative bindings, then [g = f |> trim |> normalize].
   *)
+  val normalize : t -> t
 
-  val create_random : x list -> int -> t
   (**
     Given a list [ls] of [x] values,
     [create_random ls seed] returns a PMF [f] such that the probability
     [f(x) > 0] is a random number in [(0, 1)], for all values in [ls].
   *)
+  val create_random : x list -> int -> t
 
-  val count : x list -> t
   (**
       - If [xlist] is empty, [count xlist] returns [zero].
       - If [xlist] is non-empty, [count xlist] returns the count function [f],
@@ -124,16 +123,16 @@ module type S = sig
       Values [x] not appearing in [xlist] have count zero [f(x) = 0.0],
       and then the binding [(x, f(x))] is not stored.
   *)
+  val count : x list -> t
 
-  val fit : x list -> t
   (** [fit xlist] returns the empirical PMF [f] associated with [xlist].
       [f] is exactly [xlist |> count |> normalize].
 
       Values [x] not appearing in [xlist] have [f(x) = 0.0],
       and then the binding [(x, f(x))] is not stored.
   *)
+  val fit : x list -> t
 
-  val cdf : t -> t
   (** [cdf f] returns the cumulative distribution function (CDF) associated
       with the PMF [f].
 
@@ -152,13 +151,14 @@ module type S = sig
         F(a) = 0.2 ; F(b) = 0.3 ; F(c) = 0.7 ; F(d) = 1.0
       ]}
   *)
+  val cdf : t -> t
 
-  val sample : int -> t -> (x option) list
   (** If [n] is positive and [normalize f] is not [zero],
       [sample n f] returns a list of [n] independence elements sampled from the PMF [f],
       where every sampled value belongs to the support of [f].
       Otherwise return [[]].
   *)
+  val sample : int -> t -> (x option) list
 end
 
 module type MAKE = functor (Xx : COMPARABLE) -> S with type x = Xx.t
