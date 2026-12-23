@@ -14,7 +14,7 @@ module type S = sig
   val update : x -> (float -> float) -> t -> t
   val assign : x -> float -> t -> t
   val normalize : t -> t
-  val create_random : x list -> t
+  val create_random : x list -> int -> t
   val count : x list -> t
   val fit : x list -> t
   val cdf : t -> t
@@ -64,13 +64,17 @@ module Make : MAKE = functor (Xx : COMPARABLE) -> struct
       (* Normalizing constraint *)
       XMap.map (fun y -> y /. norm) f'
 
-  let create_random (ls : x list) : t =
-    if List.is_empty ls then zero
-    else
-    let random_floats : float list =
-        QCheck.Gen.generate ~n:(List.length ls) (QCheck.Gen.float_range 0.2 0.8)
+  let create_random (ls : x list) (seed : int) : t =
+    let n = List.length ls in
+    if n == 0 then zero else
+    (* sample [q2;...;qn], and then the probability [p1;...;pn] is determined as
+    pi = qi / sum([1;q2;...;qn]) for i>=2, and p1 = 1 / sum([1;q2;...;qn]) *)
+    let seed = Random.init seed |> Random.get_state in
+    let random_qs : float list =
+        QCheck.Gen.generate ~n:(n-1) ~rand:seed (QCheck.Gen.float_range 2.0 5.0)
     in
-    List.fold_left2 (fun f xx value -> assign xx value f) zero ls random_floats
+    let random_ps = 1.0 :: random_qs in
+    List.fold_left2 (fun f xx value -> assign xx value f) zero ls random_ps
     |> normalize
 
   let count xlist =

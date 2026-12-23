@@ -293,6 +293,8 @@ module Table : sig
 
   (** If [df] does not have missing data (complete data),
   [unwrap_missing df] returns a new table with type [datumopt] unwrapped to [datum]. *)
+  (** - exn : make an error *)
+  (** Deadcode analizer *)
   val unwrap_missing : Cell.t t -> datum t
 
   (** [add_a_col c arr df] add a new column to df if [c] is not already a column name of
@@ -303,6 +305,10 @@ module Table : sig
   Boolean mask [mask] *)
   val subtitute_a_col : col -> bool iarray -> Cell.t iarray
                             -> Cell.t t -> Cell.t t
+
+  (** [append df df'] returns a new [df] with the same columns as [df] and [df'], but
+  rows are the union of rows from [df] and rows from [df'] *)
+  val append : 'a t -> 'a t -> 'a t
 
 end
 

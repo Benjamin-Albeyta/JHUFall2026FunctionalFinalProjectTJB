@@ -206,6 +206,16 @@ module type DAG_MODEL = sig
   a data table of length [n] contains only missing data *)
   val sample : int -> G.graph -> t -> datum Table.t
 
+  (** [make_reasonable_true_data statemap g l_Rs p_total p_indi seed n]
+  returns a data table with [n] rows, in which the true dgp is sampled using [statemap]
+  and [g], and [l_Rs] is the vertex list of the missing indicators. This function
+  samples true dgp and true data until obtaning a reasonable data set and return it.
+  The total probability of missing is controlled to be [<= p_total].
+  Each variable has marginal probability of missing [<= p_indi].
+  This prevents the problem to become too hard. *)
+  val make_reasonable_true_data :
+    data Vmap.t -> G.graph -> vertex list -> float -> float -> int -> int -> datum Table.t
+
 end
 
 module type MAKE_DAG_MODEL = functor

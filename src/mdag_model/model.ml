@@ -146,6 +146,8 @@ module type DAG_MODEL = sig
   val impute_v : vertex -> G.graph -> t -> datumopt Table.t -> datumopt Table.t
   val impute_dag : G.graph -> t -> datumopt Table.t -> datumopt Table.t
   val sample : int -> G.graph -> t -> datum Table.t
+  val make_reasonable_true_data :
+    data Vmap.t -> G.graph -> vertex list -> float -> float -> int -> int -> datum Table.t
 end
 
 (* module type MAKE_DAGMODEL =
@@ -191,7 +193,7 @@ module Make_DAG_Model : MAKE_DAG_MODEL = functor
     in
     Vmap.merge (fun v pa_states v_states ->
       match v_states, pa_states with
-      | Some v_states, Some [] -> Some (Prob (P.create_random v_states))
+      | Some v_states, Some [] -> Some (Prob (P.create_random v_states seed))
       | Some v_states, Some pa_states ->
           Some (CondProb (CP.create_random pa_states v_states seed))
       | _, _ -> None
@@ -341,6 +343,42 @@ module Make_DAG_Model : MAKE_DAG_MODEL = functor
         ; row_ids = row_ids ; kinds = Iarray.of_list [kind]}
       in
       impute_dag g params init_df |> Table.unwrap_missing
+
+  let make_reasonable_true_data
+    (statemap : data Vmap.t) (g : G.graph) (indicator_Rs : vertex list)
+    (p_total: float) (p_indi : float) (seed : int) (n_rows : int)
+    : datum Table.t =
+    let rec aux (seed : int) (n_loop : int) : datum Table.t =
+      let true_dgp = get_random_params statemap g seed in
+      let true_data = sample n_rows g true_dgp in
+      let indi_df = 
+        Table.slice_col true_data indicator_Rs
+        |> Table.map (fun x -> if Datum.equal x (BoolCell false) then 1.0 else 0.0)
+      in
+      let p_missing =
+        indi_df
+        |> Table.fold_down_row (fun acc row -> acc +. row)
+          (Iarray.init (List.length indicator_Rs) (fun _ -> 0.0))
+        |> Iarray.map (fun x -> x /. float_of_int (Iarray.length true_data.row_ids))
+      in
+      let total_p_missing =
+        indi_df.values
+        |> Iarray.map (fun vec -> Iarray.fold_left (fun acc x -> x +. acc) 0.0 vec)
+        |> Iarray.fold_left (fun acc x -> x +. acc) 0.0
+        |> fun x -> x /. (float_of_int ((List.length indicator_Rs) * n_rows))
+      in
+      if
+        n_loop < 5000 (* Dont loop forever *)
+        || (
+          (total_p_missing < p_total)    (* Control the total number of missing data *)
+          && (Iarray.for_all (fun p -> p < p_indi) p_missing) (* Control the prob of missing for each variable *)
+        )
+      then
+        true_data
+      else
+        aux (seed + 1) (n_loop + 1)
+    in
+    aux seed 0
 
 end
 

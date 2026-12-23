@@ -481,6 +481,17 @@ module Table = struct
       in
       add_a_col c (Iarray.append new_col_c tail_col_c) df
 
+  let append (df_1 : 'a t) (df_2 : 'a t) : 'a t =
+    let df_1 = slice_col df_1 Iarray.(sort compare_col df_1.col_ids |> to_list)
+    and df_2 = slice_col df_2 Iarray.(sort compare_col df_2.col_ids |> to_list)
+    in
+    if not @@ Iarray.equal equal_col df_1.col_ids df_2.col_ids then
+      invalid_arg ("Table.append: two input tables have different set of columns")
+    else
+      let new_values = Iarray.append (rows df_1) (rows df_2) |> transpose_grid
+      in
+      {df_1 with values = new_values}
+
 end
 
 module Grouping = struct

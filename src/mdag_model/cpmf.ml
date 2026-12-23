@@ -83,12 +83,16 @@ module Make : MAKE = functor (Xx : COMPARABLE) (Yy : COMPARABLE) -> struct
       |> List.flatten
     in
     let seed = Random.init seed |> Random.get_state in
-    let random_floats : float list =
-        QCheck.Gen.generate ~n:(List.length states) ~rand:seed
-        (QCheck.Gen.float_range 0.2 0.8)
+    (* sample [q2;...;qn], and then the probability [p1;...;pn] is determined as
+    pi = qi / sum([1;q2;...;qn]) for i>=2, and p1 = 1 / sum([1;q2;...;qn]) *)
+    let random_qs : float list =
+        QCheck.Gen.generate ~n:((List.length states) - 1) ~rand:seed
+        (QCheck.Gen.float_range 2.0 5.0)
+    in
+    let random_ps = 1.0 :: random_qs
     in
     List.fold_left2 (fun f (x', y') value -> assign x' y' value f)
-      zero states random_floats
+      zero states random_ps
     |> normalize
 
   (* let cdf (f : t) : t =
