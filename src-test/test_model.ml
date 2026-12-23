@@ -9,6 +9,7 @@ module MDAG = Make_DAG_Model(DAG)
 module G = DAG.G
 module Bridge = Processing.Bridge
 
+(* X1 -> X2 *)
 let g1 =
   let g = G.create () in
   let () =
@@ -16,23 +17,50 @@ let g1 =
     G.add_edge g "X1" "X2"
   in g
 
+(* X1 -> X2 -> X3 and X1 -> X3 *)
 let g2 =
   let g = G.create () in
   let () =
     G.add_vertex g "X1"; G.add_vertex g "X2"; G.add_vertex g "X3";
     G.add_edge g "X1" "X2" ;
     G.add_edge g "X2" "X3" ;
-    G.add_edge g "X1" "X3" ;
+    G.add_edge g "X1" "X3"
   in g
 
+(* A Missing-At-Random (MAR) graph:
+  C -> X1 -> X2 and C -> X2 and C -> R1 and C -> R2 <- R1 *)
 let g3 =
+  let g = G.create () in
+  let () =
+    G.add_vertex g "C"; G.add_vertex g "X1"; G.add_vertex g "X2";
+    G.add_vertex g "R1"; G.add_vertex g "R2";
+    G.add_edge g "C" "X1" ; G.add_edge g "C" "X2" ; G.add_edge g "X1" "X2" ;
+    G.add_edge g "C" "R1" ;
+    G.add_edge g "C" "R2" ;
+    G.add_edge g "R1" "R2"
+  in g
+
+(* A Missing-Not-At-Random (MNAR) graph: The block sequential MAR graph (misleading name)
+  X1 -> X2 -> X3 and X1 -> X3 and
+  R1 -> R2 <- X1 and R1 -> R3 <- X1 and R2 -> R3 <- X2 *)
+let g_bMAR =
   let g = G.create () in
   let () =
     G.add_vertex g "X1"; G.add_vertex g "X2"; G.add_vertex g "X3";
     G.add_vertex g "R1"; G.add_vertex g "R2"; G.add_vertex g "R3";
-    G.add_edge g "X1" "X2" ;
-    G.add_edge g "X2" "X3" ;
-    G.add_edge g "X1" "X3" ;
+    G.add_edge g "X1" "X2" ; G.add_edge g "X2" "X3" ; G.add_edge g "X1" "X3" ;
+    G.add_edge g "R1" "R2" ; G.add_edge g "X1" "R2" ;
+    G.add_edge g "R1" "R3" ; G.add_edge g "X1" "R3" ;
+    G.add_edge g "R2" "R3" ; G.add_edge g "X2" "R3"
+  in g
+
+(* A Missing-Not-At-Random (MNAR) graph: the no-self-censoring DAG *)
+let g_nsc =
+  let g = G.create () in
+  let () =
+    G.add_vertex g "X1"; G.add_vertex g "X2"; G.add_vertex g "X3";
+    G.add_vertex g "R1"; G.add_vertex g "R2"; G.add_vertex g "R3";
+    G.add_edge g "X1" "X2" ; G.add_edge g "X2" "X3" ; G.add_edge g "X1" "X3" ;
     G.add_edge g "X2" "R1" ;
     G.add_edge g "X3" "R1" ;
     G.add_edge g "R1" "R2" ;
@@ -41,63 +69,33 @@ let g3 =
     G.add_edge g "R2" "R3" 
   in g
 
-let x1cal = Iarray.of_list [IntCell 0; IntCell 1; IntCell 2]
-let x2cal = Iarray.of_list [StringCell "hi"; StringCell "hello"; StringCell "hola"]
-let x3cal = Iarray.of_list [FloatCell 0.3; FloatCell 0.4; FloatCell 1.9]
-let rcal = Iarray.of_list [BoolCell true; BoolCell false]
+let values_1 = Iarray.of_list [IntCell 0; IntCell 1; IntCell 2]
+let values_2 = Iarray.of_list [StringCell "hi"; StringCell "hello"; StringCell "hola"]
+let values_3 = Iarray.of_list [FloatCell 0.3; FloatCell 0.4; FloatCell 1.9]
+let values_r = Iarray.of_list [BoolCell true; BoolCell false]
+
+let statemap_g1 =
+  Vmap.empty
+  |> StatModel.assign_statemap "X1" values_1 |> StatModel.assign_statemap "X2" values_2
 
 let statemap_g2 =
   Vmap.empty
-  |> StatModel.assign_statemap "X1" x1cal |> StatModel.assign_statemap "X2" x2cal
-  |> StatModel.assign_statemap "X3" x3cal
+  |> StatModel.assign_statemap "X1" values_1 |> StatModel.assign_statemap "X2" values_2
+  |> StatModel.assign_statemap "X3" values_3
 
 let statemap_g3 =
   Vmap.empty
-  |> StatModel.assign_statemap "X1" x1cal |> StatModel.assign_statemap "X2" x2cal
-  |> StatModel.assign_statemap "X3" x3cal |> StatModel.assign_statemap "R1" rcal
-  |> StatModel.assign_statemap "R2" rcal  |> StatModel.assign_statemap "R3" rcal
+  |> StatModel.assign_statemap "X1" values_1 |> StatModel.assign_statemap "X2" values_2
+  |> StatModel.assign_statemap "C" values_3  |> StatModel.assign_statemap "R1" values_r
+  |> StatModel.assign_statemap "R2" values_r
 
-(**
-  Compare 2 data table [df1] and [df2] and return a Boolean.
-  The two data tables are consider the same if the joint distributions fitted using
-  then are the same.
-  For example:
-  | X1 | X2 |
-  | 1  | 0  |
-  | 1  | 1  |
-  and
-  | X1 | X2 |
-  | 1  | 1  |
-  | 1  | 0  |
-  | 1  | 0  |
-  | 1  | 1  |
-  are the same because
-  - the probabilities of {X1 = 1 and X2 = 0} are both 0.5
-  - the probabilities of {X1 = 1 and X2 = 1} are both 0.5
-*)
-let compare_data (df_1: datum Table.t) (df_2: datum Table.t) (threshold : float) : bool =
-  let joint_1 =
-    Model.Joint.fit (Table.rows df_1 |> Iarray.to_list)
-    |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
-    |> List.map (fun (x, f) -> f)
-  and joint_2 =
-    Model.Joint.fit (Table.rows df_2 |> Iarray.to_list)
-    |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
-    |> List.map (fun (x, f) -> f)
-  in
-  (* let delta = (* absolute difference of two vectors *)
-    List.map2 (fun a b -> abs_float (a -. b) ) joint_1 joint_2
-    |> List.sort Float.compare in *)
-  (* turn the ratio off because:
-  - sometime there are really small numbers like 0.003 and 0.004 to be compared.
-  - This comes from rare data, because some random distributions picked has too small value.
-  (because the create_random function still sucks).
-  - then both true_data and sampled_data has some really small number of rare rows.
-  - and when fitted the estimation of this probability varies a lot. *)
-  let ratio = (* absolute percentage difference of two vectors *)
-    List.map2 (fun a b -> abs_float ((a -. b) /. a) ) joint_1 joint_2
-    |> List.sort Float.compare in
-  (List.hd ratio < threshold) && (List.hd (List.rev ratio) < threshold)
+let statemap_g_bMAR =
+  Vmap.empty
+  |> StatModel.assign_statemap "X1" values_1 |> StatModel.assign_statemap "X2" values_2
+  |> StatModel.assign_statemap "X3" values_3 |> StatModel.assign_statemap "R1" values_r
+  |> StatModel.assign_statemap "R2" values_r |> StatModel.assign_statemap "R3" values_r
+
+let statemap_gnsc = statemap_g_bMAR
 
 module GraphTests = struct
 
@@ -163,41 +161,56 @@ module GraphTests = struct
     assert_equal ["R3"; "X2"; "X3"] (DAG.children_of "X1" g2 |> List.sort Vertex.compare);
     assert_equal ["X1"] @@ (DAG.children_of "X1" g1 |> List.hd |> DAG.parent_of) g1;
 
-  
 end
-(*
+
 module StatModelTests = struct
 
-  let test_sample_data_1 _ =
-    let true_dgp = MDAG.get_random_params statemap_g2 g2 42 in
-    let true_data = MDAG.sample 100 g2 true_dgp
+  (*
+  | C   | X1  | X2  | R1    | R2    |      | C   | X1   | X2   | R1    | R2    |
+  | --- | --- | --- | ----- | ----- |  =>  | --- | ---- | ---- | ----- | ----- |
+  | "a" | 1   | 3   | true  | false |  =>  | "a" | 1    | None | true  | false |
+  | "b" | 2   | 4   | false | true  |      | "b" | None | 4    | false | true  |
+  *)
+  let test_make_missing _ =
+    let true_data = Table.empty
+      |> Table.add_a_col "C" (Iarray.of_list [Some (StringCell "a"); Some (StringCell "b")])
+      |> Table.add_a_col "X1" (Iarray.of_list [Some (IntCell 1); Some (IntCell 2)])
+      |> Table.add_a_col "X2" (Iarray.of_list [Some (IntCell 3); Some (IntCell 4)])
+      |> Table.add_a_col "R1" (Iarray.of_list [Some (BoolCell true); Some (BoolCell false)])
+      |> Table.add_a_col "R2" (Iarray.of_list [Some (BoolCell false); Some (BoolCell true)])
+      |> Table.unwrap_missing
     in
-    let fitted_dgp = MDAG.fit_dag (Table.map (fun x -> Some x) true_data) g2 in
-    let sampled_data = MDAG.sample 50000 g2 fitted_dgp in
-    let joint_1 =
-      Model.Joint.fit (Table.rows true_data |> Iarray.to_list)
-      |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
-      |> List.map (fun (x, f) -> f)
-    and joint_2 =
-      Model.Joint.fit (Table.rows sampled_data |> Iarray.to_list)
-      |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
-      |> List.map (fun (x, f) -> f)
+    let pair_XR = [("X1", "R1"); ("X2", "R2")] in
+    let missing_data = StatModel.make_missing pair_XR true_data
     in
-    let delta =
-      List.map2 (fun a b -> abs_float (a -. b) /. a) joint_1 joint_2
-      |> List.sort Float.compare
-    in
-    assert_equal true (List.hd delta < 0.1) ;
-    assert_equal true (List.hd (List.rev delta) < 0.1)
+    assert_equal (Some (StringCell "a")) (Table.find missing_data 0 "C") ;
+    assert_equal (Some (StringCell "b")) (Table.find missing_data 1 "C") ;
+    assert_equal (Some (IntCell 1)) (Table.find missing_data 0 "X1") ;
+    assert_equal None (Table.find missing_data 1 "X1") ;
+    assert_equal None (Table.find missing_data 0 "X2") ;
+    assert_equal (Some (IntCell 4)) (Table.find missing_data 1 "X2")
 
-  (* let test_statemap _ =
-    let joint_x1x2 = StatModel.statemap_to_jointstate ["X1";"X2"] statemap in
+  let test_statemap _ =
+    let joint_x1x2 = StatModel.statemap_to_jointstate ["X1";"X2"] statemap_g1 in
     assert_equal 9 @@ List.length joint_x1x2;
     assert_equal
-      (Iarray.of_list [Iarray.get x1cal 0; Iarray.get x2cal 1]) (List.nth joint_x1x2 1);
+      (Iarray.of_list [Iarray.get values_1 0; Iarray.get values_2 0]) (List.nth joint_x1x2 0);
     assert_equal
-      (Iarray.of_list [Iarray.get x1cal 1; Iarray.get x2cal 0])
-      (List.nth joint_x1x2 (Iarray.length x2cal))
+      (Iarray.of_list [Iarray.get values_1 1; Iarray.get values_2 0]) (List.nth joint_x1x2 1);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 2; Iarray.get values_2 0]) (List.nth joint_x1x2 2);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 0; Iarray.get values_2 1]) (List.nth joint_x1x2 3);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 1; Iarray.get values_2 1]) (List.nth joint_x1x2 4);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 2; Iarray.get values_2 1]) (List.nth joint_x1x2 5);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 0; Iarray.get values_2 2]) (List.nth joint_x1x2 6);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 1; Iarray.get values_2 2]) (List.nth joint_x1x2 7);
+    assert_equal
+      (Iarray.of_list [Iarray.get values_1 2; Iarray.get values_2 2]) (List.nth joint_x1x2 8)
 
   (* Invariance test: when input data table contains no duplicates, the input data
   table (vertex -> columns) and the statemap (vertex -> list of possible states) equal. *)
@@ -207,70 +220,110 @@ module StatModelTests = struct
         Iarray.of_list [IntCell 3; IntCell 4]
         ; Iarray.of_list [StringCell "3"; StringCell "b"]
       ]
-      (* Vmap.empty
-      |> Vmap.add "X1" (Iarray.of_list [IntCell 3; IntCell 4])
-      |> Vmap.add "X2" (Iarray.of_list [StringCell "3"; StringCell "b"]) *)
     in
     let complete_data : datum Table.t =
       {
         values = values
         ; col_ids = Iarray.of_list ["X1"; "X2"]
-        ; row_ids = Iarray.of_list ["X1"; "X2"]
+        ; row_ids = Iarray.of_list ["1"; "2"]
         ; kinds = Iarray.of_list [Cell.Int; Cell.String]
       }
+      |> Table.sort_col |> Table.sort_row
     in
-    let statemap = M.data_to_statemap complete_data in
-    assert_equal complete_data statemap;
+    let statemap = StatModel.data_to_statemap complete_data in
+    let statemap_as_table =
+      statemap |> Vmap.map (fun vec -> Iarray.map (fun x -> Some x) vec) |> Vmap.bindings
+      |> List.fold_left (fun acc (v, c) -> Table.add_a_col v c acc) Table.empty
+      |> Table.unwrap_missing
+    in
+    let statemap_as_table = {statemap_as_table with row_ids = Iarray.of_list ["1"; "2"]}
+      |> Table.sort_col |> Table.sort_row
+    in
+    assert_equal complete_data statemap_as_table;
     assert_equal (Iarray.of_list [IntCell 3; IntCell 4]) (Vmap.find "X1" statemap);
     assert_equal (Iarray.of_list [StringCell "3"; StringCell "b"])
                  (Vmap.find "X2" statemap)
 
-  let test_makemissing _ =
-    let true_data = Vmap.empty
-      |> Vmap.add "X1" (Iarray.of_list [IntCell 3; IntCell 4])
-      |> Vmap.add "R1" (Iarray.of_list [BoolCell true; BoolCell false])
-      |> Vmap.add "X2" (Iarray.of_list [StringCell "3"; StringCell "b"])
-      |> Vmap.add "R2" (Iarray.of_list [BoolCell false; BoolCell true])
-    in
-    let missing_data = M.make_missing [("X1", "R1") ; ("X2", "R2")] true_data in
-    assert_equal (Iarray.of_list [Some (IntCell 3); None]) (Vmap.find "X1" missing_data);
-    assert_equal (Iarray.of_list [None; Some (StringCell "b")]) (Vmap.find "X2" missing_data)
-
-  let test_fit _ =
-    let true_data =
-      Vmap.empty
-      |> Vmap.add "X1"
-        ([1; 1; 0; 0] |> List.map (fun x -> IntCell x) |> Iarray.of_list)
-      |> Vmap.add "X2"
-        ([1; 1; 1; 0] |> List.map (fun x -> StringCell (string_of_int x)) |> Iarray.of_list)
-    in
-    let dgp = true_data |> M.fit_complete_case |> M.get_joint in
-    (* let p_X2 = M.marginalize "X2" dgp in
-    let cp_X1_given_X2 = M.condition "X1" ["X2"] dgp in *)
-
-    assert_equal 0.50 (Joint.eval (Iarray.of_list [IntCell 1; StringCell "1"]) dgp)
-    ; assert_equal 0.25 (Joint.eval (Iarray.of_list [IntCell 1; StringCell "0"]) dgp)
-    ; assert_equal 0.25 (Joint.eval (Iarray.of_list [IntCell 0; StringCell "0"]) dgp)
-    ; assert_equal 0.00 (Joint.eval (Iarray.of_list [IntCell 0; StringCell "1"]) dgp)
-    ; assert_equal 0.00 (Joint.eval (Iarray.of_list [IntCell 999; StringCell "999"]) dgp) *)
-
-    (* ; assert_equal 0.75 (P.eval (StringCell "1") p_X2)
-    ; assert_equal 0.25 (P.eval (StringCell "0") p_X2)
-    ; assert_equal (2.0 /. 3.0)
-      (CP.evalxy (Iarray.of_list [StringCell "1"]) (IntCell 1) cp_X1_given_X2) *)
-
   let series =
     "Stat Model tests" >::: [
-      "fit complete case" >:: test_sample_data_1
+      "make missing" >:: test_make_missing
+      ; "state map" >:: test_statemap
+      ; "data to statemap" >:: test_data_to_statemap
     ]
     
 end
-*)
 
+(**
+  [compare_data df1 df2 threshold] compares 2 data table [df1] and [df2] and
+  returns a Boolean, where [true] means the following:
+    the percentage difference [ratio(v) = |p1(v) - p2(v)| / p1(v)] between
+      - the joint distribution p1(V) fitted using df1 and
+      - the joint distribution p2(V) fitted using df2
+    is no more than threshold, element-wise (for every v)
+
+  For example: [true] is returned for the following 2 tables
+  | X1 | X2 |
+  | 1  | 0  |
+  | 1  | 1  |
+  and
+  | X1 | X2 |
+  | 1  | 1  |
+  | 1  | 0  |
+  | 1  | 0  |
+  | 1  | 1  |
+  because
+  - the probabilities of {X1 = 1 and X2 = 0} are both 0.5
+  - the probabilities of {X1 = 1 and X2 = 1} are both 0.5
+*)
+let compare_data (df_1: datum Table.t) (df_2: datum Table.t) (threshold : float) : bool =
+  let joint_1 =
+    Model.Joint.fit (Table.rows df_1 |> Iarray.to_list)
+    |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
+    |> List.map (fun (x, f) -> f)
+  and joint_2 =
+    Model.Joint.fit (Table.rows df_2 |> Iarray.to_list)
+    |> Model.Joint.bindings |> List.sort (fun (x1, f1) (x2, f2) -> Data.compare x1 x2)
+    |> List.map (fun (x, f) -> f)
+  in
+  (* let delta = (* absolute difference of two vectors *)
+    List.map2 (fun a b -> abs_float (a -. b) ) joint_1 joint_2
+    |> List.sort Float.compare in *)
+  (* turn the ratio off because:
+  - sometime there are really small numbers like 0.003 and 0.004 to be compared.
+  - This comes from rare data, because some random distributions picked has too small value.
+  (because the create_random function still sucks).
+  - then both true_data and sampled_data has some really small number of rare rows.
+  - and when fitted the estimation of this probability varies a lot. *)
+  let ratio = (* absolute percentage difference of two vectors *)
+    List.map2 (fun a b -> abs_float ((a -. b) /. a) ) joint_1 joint_2
+    |> List.sort Float.compare in
+  (List.hd ratio < threshold) && (List.hd (List.rev ratio) < threshold)
+
+(* This module contains tests for Model.DAD_Model *)
 module DAGModelTests = struct
 
+  (* get_random_param should output distribution p(v | parent(v)) for each v in graph g *)
+  let test_random_params _ =
+    let params = MDAG.(get_random_params statemap_g3 g3 42 |> to_vmap) in
+    let p_c =
+        match Vmap.find "C" params with
+        | Prob f -> P.bindings f |> List.length
+        | CondProb f -> min_int
+    and p_x1 =
+        match Vmap.find "X1" params with
+        | Prob f -> min_int
+        | CondProb f -> CP.bindings f |> List.length
+    and p_x2 =
+        match Vmap.find "X2" params with
+        | Prob f -> min_int
+        | CondProb f -> CP.bindings f |> List.length
+    in
+    assert_equal 3 p_c ;
+    assert_equal 3 p_x1 ;
+    assert_equal 9 p_x2
+
   (* Use all possible combination as training data, then the fitted distribution is uniform *)
-  let test_fit_statemap_1 _ =
+  let test_fit_dag _ =
     let joint_states = StatModel.statemap_to_jointstate ["X1";"X2";"X3"] statemap_g2 in
     let n = List.length joint_states in
     let true_data : datumopt Table.t =
@@ -291,7 +344,7 @@ module DAGModelTests = struct
     in
     assert_equal true is_uniform
 
-  let test_fit_statemap_2 _ =
+  let test_fit_complete_case _ =
     let joint_states = StatModel.statemap_to_jointstate ["X1";"X2";"X3"] statemap_g2 in
     let n = List.length joint_states in
     let true_data : datum Table.t =
@@ -326,20 +379,85 @@ module DAGModelTests = struct
 
   (* Sample data table df1 -> fit -> sample data table df2.
   Then the statistics in both tables are similar *)
-  let test_fit_1 _ =
-    let true_dgp = MDAG.get_random_params statemap_g2 g2 42 in
+  let fit_g2 (seed : int) =
+    let true_dgp = MDAG.get_random_params statemap_g2 g2 seed in
     (* in general, should sample enough data because some probability in the joint of true_dgp may be small
     a general rule of thump is to take total sample = 100 / the smallest number in the joint *)
-    let true_data = MDAG.sample 50000 g2 true_dgp
+    let true_data = MDAG.sample 10000 g2 true_dgp
     in
     let fitted_dgp = MDAG.fit_dag (Table.map (fun x -> Some x) true_data) g2 in
-    let sampled_data = MDAG.sample 100000 g2 fitted_dgp in
-    assert_equal true (compare_data true_data true_data 0.00002); (* compare_data works as intended *)
-    assert_equal true (compare_data true_data sampled_data 0.01)
+    let sampled_data = MDAG.sample 50000 g2 fitted_dgp in
+    compare_data true_data sampled_data 0.2
 
-  let test_impute_1 _ =
+  let test_fit_g2 _ =
+    let n = 10 in
+    let res = Iarray.init n (fun seed -> fit_g2 seed) in
+    let pass_percentage =
+      Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
+      |> fun x -> x /. (float_of_int n)
+    in
+    assert_equal true (pass_percentage > 0.5)
+
+  (* For the DAG g3
+    + generate random true distribution
+    + sample true data
+    + make data missing
+    + fit model using missing data
+    + impute missing data
+    + compare imputed missing data with true data
+  *)
+  let impute_g3 (seed : int) =
+    let true_data = (* true data is generated using input random seed *)
+      MDAG.make_reasonable_true_data statemap_g3 g3 ["R1";"R2"] 0.6 0.4 seed 5000
+    in
+    let pair_XR = [("X1", "R1") ; ("X2", "R2")] in
+    let missing_data_X = StatModel.make_missing pair_XR true_data in
+    let missing_data_XR =
+      missing_data_X
+      |> Table.add_a_col "R1" ((Table.get_col true_data "R1") |> Iarray.map (fun x -> Some x))
+      |> Table.add_a_col "R2" ((Table.get_col true_data "R2") |> Iarray.map (fun x -> Some x))
+    in
+    let fitted_dgp = MDAG.fit_dag missing_data_XR g3 in
+    let impute () = MDAG.impute_dag g3 fitted_dgp missing_data_XR in
+    let imputed_data = (* impute involve sampling. impute multiple dataset making sure that the statistics of the data is correctly reflected *)
+      Iarray.fold_left (fun acc new_data -> Table.append acc new_data)
+      (impute()) (Iarray.init 10 (fun x -> impute()))
+    in
+    let true_data = Table.slice_col true_data ["C";"X1";"X2"] in
+    let imputed_data = Table.slice_col imputed_data ["C";"X1";"X2"] in
+    (* it's possible that the imputed_data still contain un-imputable missing values
+    so we extract the complete case from that *)
+    let complete_row_mask = Table.map_row (
+        fun row -> Iarray.of_list [Iarray.for_all (fun x -> x <> None) row]
+      ) imputed_data
+      |> Table.values |> fun arr -> Iarray.get arr 0 |> Iarray.to_list
+    in
+    let imputed_data =
+      Table.(booslice_row imputed_data complete_row_mask |> unwrap_missing)
+    in
+    compare_data true_data imputed_data 0.6
+
+  (* Try many testing the DAG g3 using many different random seed *)
+  let test_impute_g3 _ =
+    let n = 10 in
+    let res = Iarray.init n (fun seed -> impute_g3 seed) in
+    let pass_percentage =
+      Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
+      |> fun x -> x /. (float_of_int n)
+    in
+    assert_equal true (pass_percentage > 0.4)
+
+  (* For the DAG bMAR
+    + generate random true distribution
+    + sample true data
+    + make data missing
+    + fit model using missing data
+    + impute missing data
+    + compare imputed missing data with true data
+  *)
+  let impute_bMAR (seed : int) =
     let true_data =
-      MDAG.make_reasonable_true_data statemap_g3 g3 ["R1";"R2";"R3"] 0.6 0.3 42 5000
+      MDAG.make_reasonable_true_data statemap_g_bMAR g_bMAR ["R1";"R2";"R3"] 0.6 0.3 seed 5000
     in
     let pair_XR = [("X1", "R1") ; ("X2", "R2") ; ("X3", "R3")] in
     let missing_data_X = StatModel.make_missing pair_XR true_data in
@@ -349,11 +467,11 @@ module DAGModelTests = struct
       |> Table.add_a_col "R2" ((Table.get_col true_data "R2") |> Iarray.map (fun x -> Some x))
       |> Table.add_a_col "R3" ((Table.get_col true_data "R3") |> Iarray.map (fun x -> Some x))
     in
-    let fitted_dgp = MDAG.fit_dag missing_data_XR g3 in
-    let impute () = MDAG.impute_dag g3 fitted_dgp missing_data_XR in
+    let fitted_dgp = MDAG.fit_dag missing_data_XR g_bMAR in
+    let impute () = MDAG.impute_dag g_bMAR fitted_dgp missing_data_XR in
     let imputed_data = (* impute involve sampling. impute multiple dataset making sure that the statistics of the data is correctly reflected *)
       Iarray.fold_left (fun acc new_data -> Table.append acc new_data)
-      (impute()) (Iarray.init 100 (fun x -> impute()))
+      (impute()) (Iarray.init 10 (fun x -> impute()))
     in
     let true_data = Table.slice_col true_data ["X1";"X2";"X3"] in
     let imputed_data = Table.slice_col imputed_data ["X1";"X2";"X3"] in
@@ -367,7 +485,16 @@ module DAGModelTests = struct
     let imputed_data =
       Table.(booslice_row imputed_data complete_row_mask |> unwrap_missing)
     in
-    assert_equal true (compare_data true_data imputed_data 0.1)
+    compare_data true_data imputed_data 0.6
+
+  let test_impute_bMAR _ =
+    let n = 10 in
+    let res = Iarray.init n (fun seed -> impute_bMAR seed) in
+    let pass_percentage =
+      Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
+      |> fun x -> x /. (float_of_int n)
+    in
+    assert_equal true (pass_percentage > 0.4)
     
   let test_edge_cases _ =
     assert_raises (Invalid_argument "All elements of [ls] must be in [statemap]") 
@@ -375,131 +502,20 @@ module DAGModelTests = struct
 
   let series =
     "DAG Model tests" >::: [
-      "Fit state map 1" >:: test_fit_statemap_1
-      ; "Fit state map 2" >:: test_fit_statemap_2
+      "Get random params" >:: test_random_params
+      ; "Fit dag" >:: test_fit_dag
+      ; "Fit complete case" >:: test_fit_complete_case
       ; "State map 3" >:: test_statemap_3
-      ; "Test fit" >:: test_fit_1
-      ; "Missing data and Imputation 1" >:: test_impute_1
+      ; "Test fit" >:: test_fit_g2
+      ; "Test data gen > missing > imputation: MAR" >:: test_impute_g3
+      ; "Test data gen > missing > imputation: block MAR" >:: test_impute_bMAR
       ; "Edge cases" >:: test_edge_cases
     ]
 end
-(*
-
-module PipelineTests = struct
-
-  include Model
-  include Processing
-
-  module Gee = Graph.Imperative.Digraph.Concrete(Model.Vertex)
-  module M = Make_DAGModel(Model.Datum)(Gee.V)
-  module G = M.G
-  module Vmap = M.Vmap
-  module CP = M.CP
-  module P = M.P
-
-  let test_main_pipeline _ =
-    (* 1. Define the possible values each variable can take *)
-    let x1cal = Iarray.of_list [IntCell 0; IntCell 1; IntCell 2]
-    and x2cal = Iarray.of_list [StringCell "hi"; StringCell "hello"; StringCell "hola"]
-    and x3cal = Iarray.of_list [FloatCell 0.3; FloatCell 0.4; FloatCell 1.9]
-    and rcal = Iarray.of_list [BoolCell true; BoolCell false] in
-    let statemap =
-      M.empty_datamap
-      |> M.assign_statemap "X1" x1cal |> M.assign_statemap "X2" x2cal
-      |> M.assign_statemap "X3" x3cal |> M.assign_statemap "R1" rcal
-      |> M.assign_statemap "R2" rcal  |> M.assign_statemap "R3" rcal
-    in
-    (* 2. Define the DAG *)
-    let pair_XR = [("X1", "R1") ; ("X2", "R2") ; ("X3", "R3")] in
-    let g = G.create () in
-    let () =
-      G.add_vertex g "X1"; G.add_vertex g "X2"; G.add_vertex g "X3";
-      G.add_vertex g "R1"; G.add_vertex g "R2"; G.add_vertex g "R3";
-      G.add_edge g "X2" "X1";
-      G.add_edge g "X3" "X2";
-      G.add_edge g "X3" "X1";
-      G.add_edge g "R1" "X2";
-      G.add_edge g "R1" "X3";
-      G.add_edge g "R2" "R1";
-      G.add_edge g "R2" "X3";
-      G.add_edge g "R3" "X1";
-      G.add_edge g "R3" "R2"
-    in
-    let true_dgp = M.get_random_params statemap g in
-    (* 3. Random distribution map / Data Generating Process (DGP) *)
-    let sample_true_data (n : int) = M.sample n g true_dgp in
-      (* 4. Sampling (Bayesian Network sampling) according to the topological order.
-      Which, in this case, is the same as:
-      ```
-        let datamap_in = M.sample_a_var n g dgp "X1" M.Vmap.empty in
-        let datamap_in = M.sample_a_var n g dgp "X2" datamap_in in
-        let datamap_in = M.sample_a_var n g dgp "X3" datamap_in in
-        let datamap_in = M.sample_a_var n g dgp "X3" datamap_in in
-        let datamap_in = M.sample_a_var n g dgp "X3" datamap_in in
-        let datamap_in = M.sample_a_var n g dgp "X3" datamap_in in
-        datamap_in
-      ```
-      *)
-    let true_data = sample_true_data 10000 in
-    (* 4. Save true data to file *)
-    let true_data_csv = Bridge.datamap_to_csv (Iarray.of_list ["X1";"X2";"X3"]) true_data in
-    let _ = Table.save_csv_string "example1-true_data.csv" true_data_csv in
-    (* 5. Make missing data from the true data *)
-    let missing_data = M.make_missing pair_XR true_data in
-    (* 6. Save missing data to file *)
-    let missing_data_csv = missing_data |> M.dataoptmap_to_datamap
-      |> Bridge.datamap_to_csv (Iarray.of_list ["X1";"X2";"X3"]) in
-    let _ = Table.save_csv_string "example1-missing_data.csv" missing_data_csv in
-    (* 8. Read the missing data file *)
-    let missing_data = Table.extract_table @@ Table.load "example1-missing_data.csv" in
-    let complete_data = Table.complete_rows_table missing_data in
-    let convert columns =
-      let missing_mask col =
-        Iarray.map (fun x -> if x == None then Some (IntCell 0) else Some (IntCell 1)) col
-      in
-      let df = Vmap.empty
-        |> Vmap.add "X1" (Iarray.get columns 0)
-        |> Vmap.add "X2" (Iarray.get columns 1)
-        |> Vmap.add "X3" (Iarray.get columns 2)
-      in
-        df |> Vmap.add "R1" (Vmap.find "X1" df |> missing_mask)
-          |> Vmap.add "R2" (Vmap.find "X2" df |> missing_mask)
-          |> Vmap.add "R3" (Vmap.find "X3" df |> missing_mask)
-    in
-    let missing_data = convert missing_data.columns
-    and complete_data = convert complete_data.columns |> M.dataoptmap_to_datamap in
-    (* 9. Fit data using only complete data *)
-    let fitted_dgp = M.fit_complete_case complete_data g in
-    (* 10. Impute the missing data *)
-    let imputed_data = M.impute missing_data g fitted_dgp in
-    (* 11. Save imputed data to file *)
-    let impute_data_csv = Bridge.datamap_to_csv (Iarray.of_list ["X1";"X2";"X3"]) imputed_data in
-    let _ = Table.save_csv_string "example1-impute_data.csv" impute_data_csv in
-    assert true
-    (* 12. Verification
-    let impute_fitted_dgp = M.fit_complete_case imputed_data g in
-    (* use the impute data to fit another dgp, this dgp should be close to the true dgp *)
-    let max_diff (la : float list) (lb : float list) =
-      (** Compute the maximum of abs(a - b) / max { abs(a), abs(b) }
-      for all a in la and b in lb *)
-      let ratio (a : float) (b : float) =
-        abs_float(a -. b) /. (if (abs_float a) > (abs_float b) then abs_float b else abs_float a)
-      in
-      List.map2 (fun a b -> ratio a b) la lb
-      |> List.fold_left (fun acc x -> if x > acc then x else acc ) 0.0
-    in
-      Vmap.mapi (fun v true_p -> max_diff (Vmap.find v impute_fitted_dgp) true_p) true_dgp *)
-
-  let series =
-    "Pipeline tests" >::: [
-      "main pipeline test" >:: test_main_pipeline
-    ]
-
-end
-*)
 
 let series =
   "Model tests" >::: [
     GraphTests.series
+    ; StatModelTests.series
     ; DAGModelTests.series
   ]

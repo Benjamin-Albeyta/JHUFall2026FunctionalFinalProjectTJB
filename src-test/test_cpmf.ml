@@ -18,15 +18,11 @@ let pmf_tests _ =
   assert_equal (-1.0) (f |> IntPmf.eval 1);
   assert_equal (0.0) (f |> IntPmf.eval 10);
   assert_equal [None; None] IntPmf.(sample 2 zero);
-  assert_equal [] IntPmf.(create_random [] |> bindings);
+  assert_equal [] IntPmf.(create_random [] 0 |> bindings);
   assert_equal [] IntPmf.(sample 0 (fit[1]))
 
 let cpmf_tests _ =
   let f = IntCpmf.(zero |> assign 1 1 (-1.0))
-  (* and g = IntCpmf.(
-    zero |> assign 1 1 (0.3) |> assign 1 2 (0.1) |> assign 1 3 (0.1)
-    |> assign 2 1 (0.1) |> assign 2 2 (0.2) |> assign 2 3 (0.2)
-  ) *)
   in
   (* INVARIANT: normalize turns all negative bindings to zero *)
   assert_equal [] IntCpmf.(zero |> bindings);
