@@ -1,12 +1,12 @@
 # processing
 
-This folder holds three libraries:
+This folder holds two libraries:
 
 - `data` defines the cell types: `datum` is one value, `datumopt = datum option` is a value that may be missing, and `data` / `dataopt` are arrays of them. It also has `Datum` (compare, equal, to_string) and a few array helpers in `Make_Data`. Every other library uses it.
 - `processing` reads a CSV file into a typed table (`Table.t`), lets you select, change and add rows and columns, tells you which cells are missing, and writes tables back to CSV. In the m-DAG model, the values are X and the missing pattern is R.
-- `bridge` builds the model's graph from two CSV files (`Bridge.csvs_to_graph`) and defines the graph module `Bridge.DAG` that the model is built on.
+  Its submodule `Processing.Bridge` builds the model's graph from two CSV files (`Bridge.csvs_to_graph`) and defines the graph module `Bridge.DAG` that the model is built on.
 
-`processing` lists `data` and `mgraph` in its dune file. `bridge` lists `ocamlgraph`, `data`, `processing` and `mgraph`. The `model` library lists `data`, `processing` and `mgraph` among its libraries, because the model works on `Table.t` directly.
+`processing` lists `data` and `mgraph` in its dune file. The `model` library lists `data`, `processing` and `mgraph` among its libraries, because the model works on `Table.t` directly.
 
 ## 1. CSV format
 
@@ -50,7 +50,7 @@ Limits of the reader:
 
 Then write `Processing.` before each name, or put `open Processing` at the top of the file. The cell constructors (`IntCell`, `StringCell`, `BoolCell`, `FloatCell`) are in `Data`, so write `Data.IntCell`, or `open Data` as well.
 
-To load a graph, list `bridge` too (see section 9).
+Loading a graph needs no other library: `Bridge` is part of `processing` (see section 9).
 
 ## 3. Load a file
 
@@ -75,11 +75,11 @@ type 'a Table.t = {
 
 `Table.load` gives a `Cell.t Table.t`. A cell (`Cell.t`, the same type as `Data.datumopt`) is `Some` value, or `None` if the value is missing. The functions that do not look inside the cells work on a table of any type, which is why the model can use a `Data.datum Table.t` for data with nothing missing (section 6).
 
-The outputs in sections 3 to 9 are toplevel output on the `data.csv` above. To follow along, run `dune utop src/processing` from the `Project` folder and start with `open Processing;;`. The type of a cell prints as `Data.datumopt`.
+The outputs in sections 3 to 9 are toplevel output on the `data.csv` above, which is the file `src-test/data.csv`. To follow along, run `dune utop src/processing` from the `Project` folder and start with `open Processing;;`. The type of a cell prints as `Data.datumopt`.
 
 ```ocaml
 # open Processing;;
-# let t = Table.load "data.csv" |> Table.extract_table;;
+# let t = Table.load "src-test/data.csv" |> Table.extract_table;;
 (* utop prints all of t here; its fields are shown one at a time below *)
 
 # t.col_ids;;
@@ -300,7 +300,7 @@ Use a cell of the column's type (`t.kinds`), here `IntCell` for `age`. Cells sti
 `Grouping.mapping_of_path` does the load and the grouping in one step, and returns `Error msg` if the file cannot be loaded:
 
 ```ocaml
-# Grouping.mapping_of_path "data.csv" |> Result.map Grouping.BoolArrayMap.bindings;;
+# Grouping.mapping_of_path "src-test/data.csv" |> Result.map Grouping.BoolArrayMap.bindings;;
 - : ((Grouping.BoolArrayMap.key * int list) list, string) result =
 Ok [([|true; false; true|], [1]); ([|true; true; true|], [0; 2])]
 ```
@@ -587,6 +587,8 @@ val rows : string iarray iarray =
 
 ## 9. Bridge: the graph and the model
 
+`Bridge` is a module inside `processing`. After `open Processing` it is written `Bridge`; without the `open`, write `Processing.Bridge`, or add `module Bridge = Processing.Bridge` at the top of the file as `src/bin/impute.ml` does.
+
 ### Load the graph
 
 `Bridge.DAG` is the directed graph module the model is built on (`Mgraph.Make_DAG (Mgraph.Vertex)`). Its vertices are strings. `Bridge.UG` is the undirected one.
@@ -641,10 +643,10 @@ It does not check that the graph has no cycle.
 
 ### Hand a table to the model
 
-The model takes and returns tables, so no conversion function is needed. Add `bridge` and `model` to the dune file, next to `processing` and `data`:
+The model takes and returns tables, so no conversion function is needed. Add `model` to the dune file, next to `processing` and `data`:
 
 ```
-(libraries processing data bridge model)
+(libraries processing data model)
 ```
 
 `M.fit_dag` takes the loaded table as it is, missing cells included. `M.impute_dag` fills the missing cells and returns a `Cell.t Table.t`, so the result goes straight to `Table.save`:
@@ -703,7 +705,7 @@ Charlie,21,78
 
 ## 10. Tests and coverage
 
-The tests are in `src-test/processing_tests.ml`. They are run together with the model tests by `src-test/tests.ml`, and read CSV files in `src-test`: `data.csv`, `data_types.csv`, and four files that each make `Table.load` fail (`all_missing.csv`, `data_types_bad.csv`, `empty.csv`, `data_bad_shapes.csv`). `Bridge.csvs_to_graph` is tested by the graph tests in `src-test/test_model.ml`, which read `verticies_test.csv`, `edges_test.csv` and `bad_edges_test.csv`. `src-test/bridge_tests.ml` is not listed in `src-test/dune`, so it is not built or run.
+The tests are in `src-test/processing_tests.ml`. They are run together with the model tests by `src-test/tests.ml`, and read CSV files in `src-test`: `data.csv`, `data_types.csv`, and four files that each make `Table.load` fail (`all_missing.csv`, `data_types_bad.csv`, `empty.csv`, `data_bad_shapes.csv`). The save tests write `data_types_saved.csv` there. The `Bridge` functions are tested in the same file: the table to map to CSV path on `data.csv`, and `Bridge.csvs_to_graph` on `verticies_test.csv`, `edges_test.csv` and `bad_edges_test.csv`. The graph tests in `src-test/test_model.ml` load their graphs with `Bridge.csvs_to_graph` from the same three files.
 
 From the `Project` folder:
 
@@ -714,7 +716,7 @@ bisect-ppx-report html
 open _coverage/index.html
 ```
 
-The summary prints one line per source file; look for `src/processing/processing.ml` and `src/processing/bridge.ml`. `data.ml` has no instrumentation line in the dune file, so it is not in the report. The HTML report shows the lines no test reached in red.
+The summary prints one line per source file; look for `src/processing/processing.ml`, which holds `Bridge` too. `data.ml` has no instrumentation line in the dune file, so it is not in the report. The HTML report shows the lines no test reached in red.
 
 Two things to know:
 

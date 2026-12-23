@@ -72,7 +72,7 @@ This is the end of the program.
 
 ## Libraries
 
-We will be using the OCamlGraph library, which we have specified works in demo subfolder. 
+We will be using the OCamlGraph library, which we have specified works previously in demo subfolder (doesn't exist any more). 
 
 ## Commented module type declarations
 

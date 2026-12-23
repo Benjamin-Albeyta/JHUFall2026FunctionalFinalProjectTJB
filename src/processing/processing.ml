@@ -194,14 +194,12 @@ module Table = struct
     let int_opt = Iarray.find_index (fun name -> String.equal name c) df.col_ids in
     match int_opt with
     | None -> raise Not_found
-    (* | None -> invalid_arg ("Table.index_of_col: the input column is not in the data table") *)
     | Some i -> i
 
   let index_of_row (df : 'a t) (r : string) : int =
     let int_opt = Iarray.find_index (fun name -> String.equal name r) df.row_ids in
     match int_opt with
     | None -> raise Not_found
-    (* | None -> invalid_arg ("Table.index_of_row: the input row is not in the data table") *)
     | Some i -> i
 
   let get_col (df : 'a t) (c : col) : 'a iarray =

@@ -15,13 +15,6 @@ val ( let* ) :
   ('a, string) result -> ('a -> ('b, string) result) -> ('b, string) result
 
 module Cell : sig
-  (** Cell types *)
-  (* type datum = Data.datum *)
-   (* =
-    | IntCell of int
-    | StringCell of string
-    | BoolCell of bool
-    | FloatCell of float *)
 
   (** A cell can contain a value of any of the four types, or be missing. Same type as in Model *)
   type t = datumopt
@@ -104,7 +97,6 @@ module Table : sig
   type col = string [@@deriving eq, ord]
 
   (** type of the row name, e.g., [int] *)
-  (* type row = int *)
 
   (** A table with headers, columns, and column types, record *)
   type 'a t = {
@@ -136,8 +128,7 @@ module Table : sig
   val nrows : 'a t -> int
 
   (** [normalize df] returns a new table [df'] with columns of [df'] have the same length *)
-  (* val trim : 'a t -> 'a t *)
-
+  
   (** [index_of_col df c] returns the integer index of [c], where 0 is the first column
   and n-1 is the last column. Raise invalid_arg if [c] is not a column name in [df] *)
   val index_of_col : 'a t -> col -> int

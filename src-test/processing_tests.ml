@@ -180,9 +180,6 @@ let test16 _ =
     (* a column name that is not in the table *)
     assert_raises (Invalid_argument "Table.slice_col: a slicing column is not in data table")
       (fun () -> Table.slice_col t ["nonexistent"])
-    (* match Table.slice_col t ["nonexistent"] with
-    | exception e -> assert_equal "Processing.Invalid_input" (Printexc.to_string e)
-    | _ -> assert_failure "expected an exception for an unknow column" *)
 
   (** Bridge tests table -> map -> csv *)
   let test19 _ = 
@@ -234,10 +231,5 @@ let test16 _ =
                           "bridge conversion test" >:: test19;
                           "bridge graph test" >:: test20;
                           ]
-(* 
-                        
 
-
-
-let () = run_test_tt_main series *)
 

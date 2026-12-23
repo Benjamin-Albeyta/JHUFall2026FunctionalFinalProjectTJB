@@ -71,20 +71,6 @@ let impute (data_filename : string) (vertex_filename : string) (edge_filename : 
     match Processing.Table.load data_filename with
     | Error msg -> Error msg
     | Ok missing_data ->
-      (* match Processing.Table.complete_rows_table missing_data with *)
-      (* | exception Invalid_argument msg -> Error msg *)
-      (* | complete_data -> *)
-        (* let headers = missing_data.col_ids in *)
-        (* It will create a list of pairs of the form (X, R_X) in Iarrayfor each column in the table *)
-        (* let pair = Iarray.map (fun x -> (x, "R_" ^ x)) headers in *)
-        (* let g = add_indicator_vertices g pair in *)
-        (* let missing_data = add_indicators pair missing_data in *)
-        (* and complete_data = add_indicators pair complete_data |> Table.unwrap_missing in *)
-        (* 9. Fit data using only complete data *)
-        (* let fitted_dgp = M.fit_dag missing_data g in *)
-        (* 10. Impute the missing data *)
-        (* let imputed_data = M.impute_dag missing_data g fitted_dgp in *)
-        (* 11. Save imputed data to file *)
         let imputed_data = impute_missing_data_dag missing_data g m in
         Table.slice_col imputed_data (Iarray.to_list imputed_data.col_ids)
         |> Table.save "example1-impute_data.csv"
@@ -191,20 +177,3 @@ let cmd : unit Cmd.t =
   Cmd.group (Cmd.info "impute.exe" ~exits:[]) [impute_cmd; impute_from_synthetic_cmd]
 
 let () = exit (Cmd.eval cmd) 
-
-(* 
-From the project folder and in the command line, 
-run these commands: 
-  ./impute.exe impute example1-data.csv example1-vertices.csv example1-edges.csv -m em
-  ./impute.exe impute_from_synthetic example2-vertices.csv example2-edges.csv 1000 
-*)
-
-(* Web server: from the project folder, 
-run this command: 
-  python3 src/web/server.py
-Then, open a browser and go to http://localhost:8080
-*)
-
-
-(* bisect-ppx-report html &&  open _coverage/index.html *)
-(* dune test --instrument-with bisect_ppx_ng && bisect-ppx-report summary *)

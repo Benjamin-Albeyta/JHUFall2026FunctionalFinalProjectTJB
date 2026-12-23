@@ -1,6 +1,7 @@
 _build
 _opam
-_build
 _coverage
 example*
 *exe
+.DS_Store
+src-test/data_types_saved.csv
