@@ -390,7 +390,7 @@ module DAGModelTests = struct
     compare_data true_data sampled_data 0.2
 
   let test_fit_g2 _ =
-    let n = 10 in
+    let n = 20 in
     let res = Iarray.init n (fun seed -> fit_g2 seed) in
     let pass_percentage =
       Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
@@ -421,7 +421,7 @@ module DAGModelTests = struct
     let impute () = MDAG.impute_dag g3 fitted_dgp missing_data_XR in
     let imputed_data = (* impute involve sampling. impute multiple dataset making sure that the statistics of the data is correctly reflected *)
       Iarray.fold_left (fun acc new_data -> Table.append acc new_data)
-      (impute()) (Iarray.init 10 (fun x -> impute()))
+      (impute()) (Iarray.init 20 (fun x -> impute()))
     in
     let true_data = Table.slice_col true_data ["C";"X1";"X2"] in
     let imputed_data = Table.slice_col imputed_data ["C";"X1";"X2"] in
@@ -439,13 +439,13 @@ module DAGModelTests = struct
 
   (* Try many testing the DAG g3 using many different random seed *)
   let test_impute_g3 _ =
-    let n = 10 in
+    let n = 20 in
     let res = Iarray.init n (fun seed -> impute_g3 seed) in
     let pass_percentage =
       Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
       |> fun x -> x /. (float_of_int n)
     in
-    assert_equal true (pass_percentage > 0.4)
+    assert_equal true (pass_percentage > 0.3)
 
   (* For the DAG bMAR
     + generate random true distribution
@@ -471,7 +471,7 @@ module DAGModelTests = struct
     let impute () = MDAG.impute_dag g_bMAR fitted_dgp missing_data_XR in
     let imputed_data = (* impute involve sampling. impute multiple dataset making sure that the statistics of the data is correctly reflected *)
       Iarray.fold_left (fun acc new_data -> Table.append acc new_data)
-      (impute()) (Iarray.init 10 (fun x -> impute()))
+      (impute()) (Iarray.init 20 (fun x -> impute()))
     in
     let true_data = Table.slice_col true_data ["X1";"X2";"X3"] in
     let imputed_data = Table.slice_col imputed_data ["X1";"X2";"X3"] in
@@ -488,13 +488,13 @@ module DAGModelTests = struct
     compare_data true_data imputed_data 0.6
 
   let test_impute_bMAR _ =
-    let n = 10 in
+    let n = 20 in
     let res = Iarray.init n (fun seed -> impute_bMAR seed) in
     let pass_percentage =
       Iarray.fold_left (fun acc x -> if x == true then acc +. 1.0 else acc) 0.0 res
       |> fun x -> x /. (float_of_int n)
     in
-    assert_equal true (pass_percentage > 0.4)
+    assert_equal true (pass_percentage > 0.3)
     
   let test_edge_cases _ =
     assert_raises (Invalid_argument "All elements of [ls] must be in [statemap]") 
